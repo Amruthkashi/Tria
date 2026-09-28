@@ -41,3 +41,16 @@ example
 # generated native folders
 /ios
 /android
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# .NET build output
+**/bin/
+**/obj/
+
+# Scratch/generated files
+scratch/**/bin/
+scratch/**/obj/

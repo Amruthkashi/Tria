@@ -1,98 +1,168 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect } from 'react';
+import { View, Text, Pressable, StyleSheet, Dimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  Easing,
+} from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
+import { useThemeStore } from '@/stores/themeStore';
+import { useAuthStore } from '@/stores/authStore';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+SplashScreen.preventAutoHideAsync();
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+export default function WelcomeScreen() {
+  const isDark = useThemeStore((state) => state.isDark);
+  const restoreSession = useAuthStore((state) => state.restoreSession);
+
+  const scale = useSharedValue(0.94);
+
+  useEffect(() => {
+    scale.value = withRepeat(
+      withTiming(1.06, { duration: 2000, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      true
     );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+  }, []);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  useEffect(() => {
+    const init = async () => {
+      // Hide splash screen smoothly
+      setTimeout(async () => {
+        await SplashScreen.hideAsync();
+      }, 400);
+    };
+    init();
+  }, []);
+
+  const darkColors = ['#0A1628', '#020617', '#03001C'] as const;
+  const lightColors = ['#F8FAFC', '#EFF6FF', '#DBEAFE'] as const;
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <View style={styles.container}>
+      <LinearGradient
+        colors={isDark ? darkColors : lightColors}
+        style={StyleSheet.absoluteFill}
+      />
+      
+      <View style={styles.content}>
+        <View style={styles.centerContainer}>
+          <Animated.View style={[styles.iconContainer, animatedStyle]}>
+            <Ionicons name="compass" size={48} color="white" />
+          </Animated.View>
+          
+          <Text style={[styles.title, { color: isDark ? 'white' : '#0F172A' }]}>
+            Tria
+          </Text>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+            YOUR AI TRAVEL CONCIERGE
+          </Text>
+        </View>
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+        <View style={styles.bottomContainer}>
+          <Pressable 
+            style={[styles.startButton, { backgroundColor: isDark ? 'white' : '#2563EB' }]}
+            onPress={() => router.push('/auth')}
+          >
+            <Text style={[styles.startButtonText, { color: isDark ? '#020617' : 'white' }]}>
+              Start Journey
+            </Text>
+            <Ionicons name="arrow-forward" size={20} color={isDark ? '#020617' : 'white'} />
+          </Pressable>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <Pressable 
+            style={[
+              styles.loginButton, 
+              { borderColor: isDark ? 'rgba(255,255,255,0.24)' : '#CBD5E1' }
+            ]}
+            onPress={() => router.push('/auth')}
+          >
+            <Text style={[styles.loginButtonText, { color: isDark ? 'white' : '#0F172A' }]}>
+              Quick Log In
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
   },
-  safeArea: {
+  content: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    paddingHorizontal: 24,
+    paddingBottom: 48,
+    paddingTop: 80,
+    justifyContent: 'space-between',
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  centerContainer: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  iconContainer: {
+    width: 96,
+    height: 96,
+    borderRadius: 28,
+    backgroundColor: '#1d4c7d',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 32,
+    shadowColor: '#1d4c7d',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 6,
   },
   title: {
-    textAlign: 'center',
+    fontSize: 40,
+    fontWeight: '900',
+    letterSpacing: -1.2,
+    marginBottom: 12,
   },
-  code: {
-    textTransform: 'uppercase',
+  subtitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 4,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  bottomContainer: {
+    gap: 16,
+  },
+  startButton: {
+    width: '100%',
+    height: 54,
+    borderRadius: 16,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  startButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  loginButton: {
+    width: '100%',
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loginButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
