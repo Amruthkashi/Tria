@@ -15,17 +15,13 @@ var builder = WebApplication.CreateBuilder(args);
 var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Host=localhost;Port=5432;Database=TRIA;Username=postgres;";
 
-var connectionStringBuilder = new NpgsqlConnectionStringBuilder(rawConnectionString);
-
 // Read database password securely from User Secrets ("DbPassword" or "Postgres:Password") or environment variable
 var dbPassword = builder.Configuration["DbPassword"]
     ?? builder.Configuration["Postgres:Password"]
     ?? Environment.GetEnvironmentVariable("PGPASSWORD");
 
-if (!string.IsNullOrWhiteSpace(dbPassword) && string.IsNullOrWhiteSpace(connectionStringBuilder.Password))
-{
-    connectionStringBuilder.Password = dbPassword;
-}
+// Robustly parse either URL-style (postgres://, postgresql://) or ADO.NET key-value connection strings
+var connectionStringBuilder = PostgresConnectionHelper.CreateConnectionStringBuilder(rawConnectionString, dbPassword);
 
 // 2. Register EF Core AppDbContext with Npgsql provider
 builder.Services.AddDbContext<AppDbContext>(options =>
