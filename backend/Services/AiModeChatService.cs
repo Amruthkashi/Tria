@@ -438,16 +438,16 @@ public class AiModeChatService : IAiModeChatService
                     }
 
                     // Fallback to top rated/relevant verified attractions if specific matches were fewer
-                    if (matchedCandidates.Count < 3)
+                    if (matchedCandidates.Count < 6)
                     {
                         var additional = attractionPool
                             .Where(c => !matchedCandidates.Any(m => m.Id == c.Id))
                             .OrderByDescending(c => c.Rating)
-                            .Take(3 - matchedCandidates.Count);
+                            .Take(6 - matchedCandidates.Count);
                         matchedCandidates.AddRange(additional);
                     }
 
-                    foreach (var spot in matchedCandidates.Take(3))
+                    foreach (var spot in matchedCandidates.Take(6))
                     {
                         suggestions.Add(new AiChatSuggestionDto
                         {

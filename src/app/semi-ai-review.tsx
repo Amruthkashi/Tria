@@ -37,16 +37,16 @@ export default function SemiAiReviewScreen() {
   const params = useLocalSearchParams();
 
   // Route params & Store state
-  const destination = (params.destination as string) || 'Goa';
+  const tripContext = useSemiAiStore((s) => s.tripContext);
+  const destination = (params.destination as string) || (tripContext?.destination ?? '');
   const tripName = (params.tripName as string) || `${destination} Vacation`;
   const numberOfDays = Number(params.numberOfDays) || 7;
   const startDate = (params.startDate as string) || getTodayDateString();
   const endDate = (params.endDate as string) || getDefaultEndDateString(numberOfDays, parseLocalDate(startDate));
-  const budget = (params.budget as string) || '50,000';
+  const budget = (params.budget as string) || (tripContext?.budget ?? 'Comfort');
 
   const selectedPlaces = useSemiAiStore((s) => s.selectedPlaces);
   const removeSelectedPlace = useSemiAiStore((s) => s.removeSelectedPlace);
-  const tripContext = useSemiAiStore((s) => s.tripContext);
   const setBackendTripId = useSemiAiStore((s) => s.setBackendTripId);
   const setGeneratedItinerary = useSemiAiStore((s) => s.setGeneratedItinerary);
 
@@ -102,12 +102,12 @@ export default function SemiAiReviewScreen() {
         setLoadingStep('Creating trip draft...');
         const newTrip = await createTrip({
           title: tripName || `${destination} Vacation`,
-          destination: destination || 'Goa',
+          destination: destination || (tripContext?.destination ?? ''),
           category: 'SEMI-AI ITINERARY',
           startDate: startDate || undefined,
           endDate: endDate || undefined,
           totalDays: numberOfDays || 7,
-          price: budget ? `₹${budget}` : undefined,
+          price: budget || undefined,
         });
 
         tripId = newTrip.id;
@@ -216,11 +216,11 @@ export default function SemiAiReviewScreen() {
       const requestPayload: SemiAiGenerationRequest = {
         trip: {
           title: tripName || `${destination} Vacation`,
-          destination: destination || 'Goa',
+          destination: destination || (tripContext?.destination ?? ''),
           startDate: startDate || undefined,
           endDate: endDate || undefined,
           totalDays: numberOfDays || 7,
-          budget: budget ? `₹${budget}` : undefined,
+          budget: budget || undefined,
           travelers: 1,
         },
         flights,
@@ -338,7 +338,9 @@ export default function SemiAiReviewScreen() {
 
               <View style={[styles.budgetBadge, { backgroundColor: colors.badgeBg }]}>
                 <Ionicons name="wallet-outline" size={13} color={colors.badgeText} style={{ marginRight: 4 }} />
-                <Text style={[styles.budgetText, { color: colors.badgeText }]}>₹{budget}</Text>
+                <Text style={[styles.budgetText, { color: colors.badgeText }]}>
+                  {budget === 'Budget' ? '💰 Budget' : budget === 'Comfort' ? '💳 Comfort' : budget === 'Luxury' ? '✨ Luxury' : `₹${budget}`}
+                </Text>
               </View>
             </View>
 

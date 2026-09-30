@@ -23,6 +23,7 @@ import {
   PlaceSuggestion,
 } from '@/services/placesService';
 import { getGenreFallbackImage } from '@/services/presetPlaces';
+import { API_BASE_URL } from '@/lib/api';
 import {
   fetchWikipediaSummary,
   WikipediaSummary,
@@ -46,9 +47,15 @@ import {
 
 const CATEGORIES: { label: PlaceCategory; icon: keyof typeof Ionicons.glyphMap }[] = [
   { label: 'All', icon: 'sparkles' },
+  { label: 'Attractions', icon: 'compass-outline' },
   { label: 'Beaches', icon: 'umbrella-outline' },
-  { label: 'Attractions', icon: 'business-outline' },
+  { label: 'Nature', icon: 'leaf-outline' },
+  { label: 'Culture', icon: 'color-palette-outline' },
+  { label: 'Religious', icon: 'moon-outline' },
   { label: 'Food', icon: 'restaurant-outline' },
+  { label: 'Shopping', icon: 'cart-outline' },
+  { label: 'Nightlife', icon: 'wine-outline' },
+  { label: 'Activities', icon: 'bicycle-outline' },
 ];
 
 export default function AddPlaceScreen() {
@@ -135,8 +142,15 @@ export default function AddPlaceScreen() {
     setSelectedHours(hours);
     setSelectedAttire(attire);
 
-    // Initial duration from place info before Wikipedia returns
-    const initialDur = extractSuggestedDuration(place.description || '', place.name, place.category);
+    // Initial duration from Google Places or place info before Wikipedia returns
+    const initialDur: SuggestedDurationInfo = place.estimatedDurationMinutes && place.estimatedDurationMinutes > 0
+      ? {
+          minutes: place.estimatedDurationMinutes,
+          label: `${place.estimatedDurationMinutes} min`,
+          explanation: 'Estimated duration based on Google Places data',
+          source: 'category',
+        }
+      : extractSuggestedDuration(place.description || '', place.name, place.category);
     setSuggestedDurationInfo(initialDur);
     setCustomDurationMinutes(initialDur.minutes);
     setSelectedDuration(`${initialDur.minutes} min`);
@@ -278,7 +292,9 @@ export default function AddPlaceScreen() {
       location: selectedPlace.location,
       latitude: selectedPlace.latitude,
       longitude: selectedPlace.longitude,
-      imageUrl: wikiData?.thumbnailUrl || selectedPlace.imageUrl,
+      imageUrl: (wikiData?.thumbnailUrl || selectedPlace.imageUrl || '').startsWith('/')
+        ? `${API_BASE_URL}${wikiData?.thumbnailUrl || selectedPlace.imageUrl}`
+        : (wikiData?.thumbnailUrl || selectedPlace.imageUrl),
       description: wikiData?.extract || selectedPlace.description,
     });
 
@@ -466,6 +482,7 @@ export default function AddPlaceScreen() {
                       <Ionicons name="star" size={12} color="#F59E0B" />
                       <Text style={[styles.ratingText, { color: colors.textPrimary }]}>
                         {place.rating != null ? place.rating.toFixed(1) : '—'}
+                        {place.userRatingCount ? ` (${place.userRatingCount > 999 ? `${(place.userRatingCount / 1000).toFixed(1)}k` : place.userRatingCount})` : ''}
                       </Text>
                     </View>
                   </View>

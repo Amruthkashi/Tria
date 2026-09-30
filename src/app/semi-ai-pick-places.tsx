@@ -22,14 +22,29 @@ import {
   PlaceCategory,
 } from '@/services/placesService';
 
-type FilterCategory = 'All' | 'Attractions' | 'Beaches' | 'Food' | 'Activities';
+type FilterCategory =
+  | 'All'
+  | 'Attractions'
+  | 'Beaches'
+  | 'Nature'
+  | 'Culture'
+  | 'Religious'
+  | 'Food'
+  | 'Shopping'
+  | 'Nightlife'
+  | 'Activities';
 
 const CATEGORIES: { label: FilterCategory; icon: keyof typeof Ionicons.glyphMap }[] = [
   { label: 'All', icon: 'sparkles' },
-  { label: 'Attractions', icon: 'business-outline' },
+  { label: 'Attractions', icon: 'compass-outline' },
   { label: 'Beaches', icon: 'umbrella-outline' },
+  { label: 'Nature', icon: 'leaf-outline' },
+  { label: 'Culture', icon: 'color-palette-outline' },
+  { label: 'Religious', icon: 'moon-outline' },
   { label: 'Food', icon: 'restaurant-outline' },
-  { label: 'Activities', icon: 'compass-outline' },
+  { label: 'Shopping', icon: 'cart-outline' },
+  { label: 'Nightlife', icon: 'wine-outline' },
+  { label: 'Activities', icon: 'bicycle-outline' },
 ];
 
 export default function SemiAiPickPlacesScreen() {
@@ -38,18 +53,26 @@ export default function SemiAiPickPlacesScreen() {
   const params = useLocalSearchParams();
 
   // Trip context from route params or store
-  const destination = (params.destination as string) || 'Goa';
+  const destination = (params.destination as string) || (useSemiAiStore.getState().tripContext?.destination ?? '');
   const tripName = (params.tripName as string) || `${destination} Vacation`;
   const numberOfDays = Number(params.numberOfDays) || 7;
   const startDate = (params.startDate as string) || '';
   const endDate = (params.endDate as string) || '';
-  const budget = (params.budget as string) || '50,000';
+  const budget = (params.budget as string) || (useSemiAiStore.getState().tripContext?.budget ?? 'Comfort');
 
   // Semi-AI Store
   const selectedPlaces = useSemiAiStore((s) => s.selectedPlaces);
   const togglePlaceSelection = useSemiAiStore((s) => s.togglePlaceSelection);
   const isPlaceSelected = useSemiAiStore((s) => s.isPlaceSelected);
   const setTripContext = useSemiAiStore((s) => s.setTripContext);
+
+  // Safety guard: if store has selected places for a different destination, clear them immediately
+  useEffect(() => {
+    const storeDest = useSemiAiStore.getState().selectedPlacesDestination;
+    if (storeDest && destination && storeDest.trim().toLowerCase() !== destination.trim().toLowerCase()) {
+      useSemiAiStore.getState().clearSelectedPlaces();
+    }
+  }, [destination]);
 
   // Filter & Search states
   const [selectedCategory, setSelectedCategory] = useState<FilterCategory>('All');
@@ -129,15 +152,6 @@ export default function SemiAiPickPlacesScreen() {
           lowerDesc.includes('watersports')
         );
       });
-    } else if (selectedCategory === 'Attractions') {
-      list = list.filter((p) =>
-        p.category === 'Attractions' ||
-        p.category === 'Culture' ||
-        p.category === 'Religious' ||
-        p.category === 'Nature' ||
-        p.category === 'Shopping' ||
-        p.category === 'Nightlife'
-      );
     } else if (selectedCategory !== 'All') {
       list = list.filter((p) => p.category === (selectedCategory as PlaceCategory));
     }
@@ -453,6 +467,7 @@ export default function SemiAiPickPlacesScreen() {
                       <Ionicons name="star" size={12} color="#F59E0B" style={{ marginRight: 3 }} />
                       <Text style={[styles.ratingText, { color: colors.textPrimary }]}>
                         {place.rating != null ? place.rating.toFixed(1) : '—'}
+                        {place.userRatingCount ? ` (${place.userRatingCount > 999 ? `${(place.userRatingCount / 1000).toFixed(1)}k` : place.userRatingCount})` : ''}
                       </Text>
                     </View>
                   </View>

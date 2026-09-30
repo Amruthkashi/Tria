@@ -1256,6 +1256,13 @@ export interface DiscoveredPlaceDto {
   isNearbyOrDayTrip?: boolean;
   distanceKm?: number | null;
   subLocation?: string | null;
+  primaryType?: string | null;
+  types?: string[] | null;
+  googleMapsUri?: string | null;
+  websiteUri?: string | null;
+  priceLevel?: string | null;
+  photoUrls?: string[] | null;
+  weekdayDescriptions?: string[] | null;
 }
 
 /**
@@ -1283,6 +1290,74 @@ export async function discoverPlacesFromBackend(
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.warn('[tripApi] discoverPlacesFromBackend failed:', error);
+    return [];
+  }
+}
+
+export interface DestinationAutocompleteResultDto {
+  id: string;
+  city: string;
+  country: string;
+  formatted: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface HotelSearchResultDto {
+  id: string;
+  name: string;
+  address: string;
+  city?: string | null;
+  country?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  rating?: number | null;
+  userRatingCount?: number | null;
+  imageUrl?: string | null;
+}
+
+/**
+ * Autocompletes travel destinations via backend Google Places API (New) with server-side credentials.
+ */
+export async function searchDestinationsAutocomplete(
+  input: string
+): Promise<DestinationAutocompleteResultDto[]> {
+  if (!input || input.trim().length < 2) return [];
+  try {
+    const params = new URLSearchParams({ input: input.trim() });
+    const response = await apiClient.get<DestinationAutocompleteResultDto[]>(
+      `/api/trips/places/autocomplete/destinations?${params.toString()}`
+    );
+    return Array.isArray(response.data) ? response.data : [];
+  } catch (error) {
+    console.warn('[tripApi] searchDestinationsAutocomplete failed:', error);
+    return [];
+  }
+}
+
+/**
+ * Searches and autocompletes hotels via backend Google Places API (New) with server-side credentials.
+ */
+export async function searchHotelsAutocomplete(
+  query: string,
+  destination?: string,
+  count: number = 10
+): Promise<HotelSearchResultDto[]> {
+  if (!query || !query.trim()) return [];
+  try {
+    const params = new URLSearchParams({
+      query: query.trim(),
+      count: String(count),
+    });
+    if (destination && destination.trim()) {
+      params.append('destination', destination.trim());
+    }
+    const response = await apiClient.get<HotelSearchResultDto[]>(
+      `/api/trips/places/autocomplete/hotels?${params.toString()}`
+    );
+    return Array.isArray(response.data) ? response.data : [];
+  } catch (error) {
+    console.warn('[tripApi] searchHotelsAutocomplete failed:', error);
     return [];
   }
 }

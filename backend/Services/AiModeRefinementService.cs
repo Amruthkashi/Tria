@@ -170,7 +170,7 @@ public class AiModeRefinementService : IAiModeRefinementService
         };
 
         // 8. Persist to PostgreSQL Database as Draft
-        trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(parsedResponse.Itinerary));
+        trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(parsedResponse.Itinerary, JsonOptions));
         trip.Status = "Draft";
         trip.UpdatedAt = DateTime.UtcNow;
 

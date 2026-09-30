@@ -63,6 +63,7 @@ import {
   TimelineDisplayItem,
 } from '@/services/timelineService';
 import { useSemiAiStore } from '@/stores/semiAiStore';
+import { API_BASE_URL } from '@/lib/api';
 import {
   validateManualItinerary,
   fixManualItinerary,
@@ -273,19 +274,26 @@ export default function DraftPreviewScreen() {
 
   const semiAiItinerary = useSemiAiStore((s) => s.generatedItinerary);
 
-  // Synchronize generated itinerary from Semi-AI store if itineraryStore is currently empty
+  // Synchronize generated itinerary from Semi-AI store if itineraryStore is currently empty or missing days
   useEffect(() => {
     if (semiAiItinerary?.days && semiAiItinerary.days.length > 0) {
       const currentStore = useItineraryStore.getState().itinerary;
+      const storeTripId = useItineraryStore.getState().tripId;
+      const currentTripId = (params.tripId as string) || null;
       const hasAnyActs = Object.values(currentStore).some((acts) => acts && acts.length > 0);
-      if (!hasAnyActs) {
+      const hasAllDays = semiAiItinerary.days.every((d) => {
+        const acts = currentStore[d.dayNumber];
+        return Array.isArray(acts) && acts.length > 0;
+      });
+
+      if (!hasAnyActs || (currentTripId && storeTripId !== currentTripId) || !hasAllDays) {
         const initialMap: Record<number, ActivityItem[]> = {};
         semiAiItinerary.days.forEach((d) => {
           initialMap[d.dayNumber] = (d.activities || []).map((a, i) => {
             const startMin = a.startTime ? parseTimeToMinutes(a.startTime) : 600;
             const endMin = a.endTime ? parseTimeToMinutes(a.endTime) : startMin + (a.durationMinutes || 60);
             return {
-              id: a.id || `${d.dayNumber}-${i + 1}`,
+              id: a.id || `act-d${d.dayNumber}-${i + 1}`,
               title: a.title,
               time: a.startTime || minutesToTimeString(startMin),
               endTime: a.endTime || minutesToTimeString(endMin),
@@ -1185,13 +1193,19 @@ export default function DraftPreviewScreen() {
 
 
   const handleOpenAskAiItem = (item: any, dayItem: any, idx: number) => {
-    const prevItem = idx > 0 ? dayItem.activities[idx - 1] : undefined;
-    const nextItem = idx < dayItem.activities.length - 1 ? dayItem.activities[idx + 1] : undefined;
-    const currentDayActs = (useItineraryStore.getState().itinerary[dayItem.day] || []).filter((a) => !isTransportActivity(a));
-    const dayActsPayload = currentDayActs.map((act) => ({
+    const rawStoreActs = useItineraryStore.getState().itinerary[dayItem.day] || [];
+    const storeDayActs = (rawStoreActs || []).filter((a) => !isTransportActivity(a));
+    const fallbackDayActs = (dayItem.activities || []).filter((a: any) => !isTransportActivity(a) && !a.isConnector);
+    const effectiveDayActs = storeDayActs.length > 0 ? storeDayActs : fallbackDayActs;
+
+    const realIdx = effectiveDayActs.findIndex((a: any) => String(a.id) === String(item.id));
+    const prevItem = realIdx > 0 ? effectiveDayActs[realIdx - 1] : undefined;
+    const nextItem = realIdx >= 0 && realIdx < effectiveDayActs.length - 1 ? effectiveDayActs[realIdx + 1] : undefined;
+
+    const dayActsPayload = effectiveDayActs.map((act: any) => ({
       id: String(act.id),
       title: act.title,
-      category: act.genre || 'Attraction',
+      category: act.genre || (act as any).category || 'Attraction',
       startTime: act.time,
       endTime: act.endTime || act.time,
       durationMinutes: act.durationMinutes || 60,
@@ -1208,36 +1222,36 @@ export default function DraftPreviewScreen() {
 
     openContextualAi(
       {
-        id: item.id,
+        id: String(item.id),
         title: item.title,
         category: item.genre || (item.activity as any)?.category,
         destination: destinationParam || 'Destination',
         time: item.time,
         endTime: item.endTime,
         durationMinutes: item.durationMinutes,
-        location: item.activity?.location,
-        latitude: item.activity?.latitude,
-        longitude: item.activity?.longitude,
+        location: item.location || item.activity?.location,
+        latitude: item.latitude || item.activity?.latitude,
+        longitude: item.longitude || item.activity?.longitude,
         description: item.description,
-        imageUrl: item.activity?.imageUrl,
-        dayNumber: dayItem.day,
+        imageUrl: item.imageUrl || item.activity?.imageUrl,
+        dayNumber: Number(dayItem.day),
         date: dayItem.date,
         isFixed: (item.activity as any)?.isFixed || false,
         previousActivity: prevItem ? {
           title: prevItem.title,
-          category: prevItem.genre || (prevItem.activity as any)?.category,
-          location: prevItem.activity?.location,
-          time: prevItem.time,
-          latitude: prevItem.activity?.latitude,
-          longitude: prevItem.activity?.longitude,
+          category: prevItem.genre || (prevItem.activity as any)?.category || (prevItem as any).category,
+          location: prevItem.location || prevItem.activity?.location,
+          time: prevItem.time || prevItem.startTime,
+          latitude: prevItem.latitude || prevItem.activity?.latitude,
+          longitude: prevItem.longitude || prevItem.activity?.longitude,
         } : undefined,
         nextActivity: nextItem ? {
           title: nextItem.title,
-          category: nextItem.genre || (nextItem.activity as any)?.category,
-          location: nextItem.activity?.location,
-          time: nextItem.time,
-          latitude: nextItem.activity?.latitude,
-          longitude: nextItem.activity?.longitude,
+          category: nextItem.genre || (nextItem.activity as any)?.category || (nextItem as any).category,
+          location: nextItem.location || nextItem.activity?.location,
+          time: nextItem.time || nextItem.startTime,
+          latitude: nextItem.latitude || nextItem.activity?.latitude,
+          longitude: nextItem.longitude || nextItem.activity?.longitude,
         } : undefined,
         rawActivity: item,
       },
@@ -2003,7 +2017,7 @@ export default function DraftPreviewScreen() {
                         <>
                           {(() => {
                             const itemId = item.id ? String(item.id) : '';
-                            const isSelected = Boolean(itemId && selectedCardId === itemId);
+                            const isSelected = Boolean(itemId && selectedCardId != null && String(selectedCardId) === itemId);
                             const handleCardPress = () => {
                               if (isSelected) {
                                 setSelectedCardId(null);
@@ -2034,7 +2048,11 @@ export default function DraftPreviewScreen() {
                                   >
                                     {item.activity?.imageUrl ? (
                                       <Image
-                                        source={{ uri: item.activity.imageUrl }}
+                                        source={{
+                                          uri: item.activity.imageUrl.startsWith('/')
+                                            ? `${API_BASE_URL}${item.activity.imageUrl}`
+                                            : item.activity.imageUrl,
+                                        }}
                                         style={styles.activityThumb}
                                         resizeMode="cover"
                                       />

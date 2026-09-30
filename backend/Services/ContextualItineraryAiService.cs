@@ -16,6 +16,11 @@ public class ContextualItineraryAiService : IContextualItineraryAiService
     private readonly backend.Data.AppDbContext _db;
     private readonly IMemoryCache? _cache;
     private readonly ILogger<ContextualItineraryAiService> _logger;
+    private static readonly JsonSerializerOptions s_jsonCamelCase = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
 
     public ContextualItineraryAiService(
         IAiCompletionProvider aiProvider,
@@ -1932,7 +1937,7 @@ User's Request: ""{request.UserRequest}""";
                             };
 
                             dayDto.Activities = updatedActivities;
-                            trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp));
+                            trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp, s_jsonCamelCase));
                             trip.UpdatedAt = DateTime.UtcNow;
                             await _db.SaveChangesAsync(cancellationToken);
                         }
@@ -2005,7 +2010,7 @@ User's Request: ""{request.UserRequest}""";
                         if (dayDtoA != null) dayDtoA.Activities = updatedActivitiesA;
                         if (dayDtoB != null) dayDtoB.Activities = updatedActivitiesB;
 
-                        trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp));
+                        trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp, s_jsonCamelCase));
                         trip.UpdatedAt = DateTime.UtcNow;
                         await _db.SaveChangesAsync(cancellationToken);
                     }
@@ -2629,7 +2634,7 @@ User's Request: ""{request.UserRequest}""";
             }
 
             semiAiResp.ContextualUndoSnapshots?.Remove(request.UndoSnapshotId);
-            trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp));
+            trip.ItineraryData = JsonDocument.Parse(JsonSerializer.Serialize(semiAiResp, s_jsonCamelCase));
             trip.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(cancellationToken);
         }

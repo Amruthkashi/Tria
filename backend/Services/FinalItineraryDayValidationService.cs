@@ -81,6 +81,10 @@ public class FinalItineraryDayValidationService : IFinalItineraryDayValidationSe
         for (int dayIdx = 0; dayIdx < totalDays; dayIdx++)
         {
             var day = itinerary.Days[dayIdx];
+            if (day.DayNumber <= 0)
+            {
+                day.DayNumber = dayIdx + 1;
+            }
             day.Activities ??= new List<SemiAiActivityDto>();
 
             // -------------------------------------------------------------

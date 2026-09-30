@@ -21,7 +21,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeStore } from '@/stores/themeStore';
 import { useContextualAiStore } from '@/stores/contextualAiStore';
 import type { DiscoveredPlaceDto } from '@/services/tripApi';
+import { API_BASE_URL } from '@/lib/api';
 import { ContextualCascadingConfirmationModal } from './ContextualCascadingConfirmationModal';
+
+function resolveImageUrl(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('/')) return `${API_BASE_URL}${url}`;
+  return url;
+}
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -197,7 +204,7 @@ export function ContextualActivityAiPanel() {
               >
                 {activeContext.imageUrl ? (
                   <ExpoImage
-                    source={{ uri: activeContext.imageUrl }}
+                    source={{ uri: resolveImageUrl(activeContext.imageUrl)! }}
                     style={styles.contextThumb}
                     contentFit="cover"
                     transition={200}
@@ -410,7 +417,7 @@ export function ContextualActivityAiPanel() {
                         {/* Place Photo */}
                         {place.imageUrl ? (
                           <ExpoImage
-                            source={{ uri: place.imageUrl }}
+                            source={{ uri: resolveImageUrl(place.imageUrl)! }}
                             style={styles.placeImage}
                             contentFit="cover"
                             transition={200}

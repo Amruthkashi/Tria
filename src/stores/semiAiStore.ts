@@ -18,13 +18,15 @@ export interface SemiAiTripContext {
 interface SemiAiState {
   // Selected places for AI itinerary scheduling
   selectedPlaces: NormalizedPlace[];
+  selectedPlacesDestination: string | null;
   tripContext: SemiAiTripContext | null;
   generatedItinerary: SemiAiGenerationResponse | null;
 
   // Actions
-  togglePlaceSelection: (place: NormalizedPlace) => void;
+  togglePlaceSelection: (place: NormalizedPlace, dest?: string) => void;
   removeSelectedPlace: (placeId: string) => void;
   clearSelectedPlaces: () => void;
+  setSelectedPlacesDestination: (dest: string | null) => void;
   setTripContext: (context: SemiAiTripContext) => void;
   setBackendTripId: (tripId: string) => void;
   setGeneratedItinerary: (itinerary: SemiAiGenerationResponse | null) => void;
@@ -33,32 +35,51 @@ interface SemiAiState {
 
 export const useSemiAiStore = create<SemiAiState>((set, get) => ({
   selectedPlaces: [],
+  selectedPlacesDestination: null,
   tripContext: null,
   generatedItinerary: null,
 
-  togglePlaceSelection: (place: NormalizedPlace) => {
+  togglePlaceSelection: (place: NormalizedPlace, dest?: string) => {
     const current = get().selectedPlaces;
     const exists = current.some((p) => p.id === place.id);
+    const activeDest = dest || get().tripContext?.destination || get().selectedPlacesDestination || null;
 
     if (exists) {
-      set({ selectedPlaces: current.filter((p) => p.id !== place.id) });
+      const remaining = current.filter((p) => p.id !== place.id);
+      set({
+        selectedPlaces: remaining,
+        selectedPlacesDestination: remaining.length === 0 ? null : get().selectedPlacesDestination,
+      });
     } else {
-      set({ selectedPlaces: [...current, place] });
+      set({
+        selectedPlaces: [...current, place],
+        selectedPlacesDestination: activeDest,
+      });
     }
   },
 
   removeSelectedPlace: (placeId: string) => {
+    const remaining = get().selectedPlaces.filter((p) => p.id !== placeId);
     set({
-      selectedPlaces: get().selectedPlaces.filter((p) => p.id !== placeId),
+      selectedPlaces: remaining,
+      selectedPlacesDestination: remaining.length === 0 ? null : get().selectedPlacesDestination,
     });
   },
 
   clearSelectedPlaces: () => {
-    set({ selectedPlaces: [] });
+    set({ selectedPlaces: [], selectedPlacesDestination: null });
+  },
+
+  setSelectedPlacesDestination: (dest: string | null) => {
+    set({ selectedPlacesDestination: dest });
   },
 
   setTripContext: (context: SemiAiTripContext) => {
-    set({ tripContext: context });
+    const currentDest = get().selectedPlacesDestination;
+    set({
+      tripContext: context,
+      selectedPlacesDestination: currentDest || (get().selectedPlaces.length > 0 ? context.destination : null),
+    });
   },
 
   setBackendTripId: (tripId: string) => {

@@ -24,6 +24,11 @@ public class TripsController : ControllerBase
     private readonly IContextualItineraryAiService _contextualAiService;
     private readonly backend.Data.AppDbContext _db;
     private readonly ILogger<TripsController> _logger;
+    private static readonly System.Text.Json.JsonSerializerOptions s_jsonCamelCase = new()
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
 
     public TripsController(
         ITripService tripService,
@@ -335,7 +340,7 @@ public class TripsController : ControllerBase
             var response = await _semiAiPlanningService.GenerateItineraryAsync(trip, request, cancellationToken);
 
             // Persist generated itinerary as Draft to database
-            trip.ItineraryData = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response));
+            trip.ItineraryData = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response, s_jsonCamelCase));
             trip.Status = "Draft";
             trip.UpdatedAt = DateTime.UtcNow;
 
@@ -405,7 +410,7 @@ public class TripsController : ControllerBase
             var response = await _aiModePlanningService.GenerateItineraryAsync(trip, request, cancellationToken);
 
             // Persist generated itinerary as Draft to database
-            trip.ItineraryData = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response));
+            trip.ItineraryData = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response, s_jsonCamelCase));
             trip.Status = "Draft";
             trip.UpdatedAt = DateTime.UtcNow;
 
@@ -978,6 +983,103 @@ public class TripsController : ControllerBase
         {
             _logger.LogError(ex, "Failed to discover places for destination '{Destination}'", destination);
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Failed to discover places." });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/trips/places/photo
+    /// Serves or redirects to a Google Places (New) photo resource URL using server-side credentials.
+    /// Emits HTTP 302 Temporary Redirect to the public Google CDN URI without exposing the API key.
+    /// </summary>
+    [HttpGet("places/photo")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPlacePhoto(
+        [FromQuery] string name,
+        [FromQuery] int maxHeight = 600,
+        [FromQuery] int maxWidth = 800,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !name.StartsWith("places/", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Invalid photo resource name." });
+        }
+
+        try
+        {
+            var photoUri = await _placeDiscoveryService.GetGooglePlacePhotoUriAsync(
+                name, maxHeight, maxWidth, cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(photoUri))
+            {
+                return NotFound(new { message = "Photo not found or inaccessible." });
+            }
+
+            return Redirect(photoUri);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to resolve photo for resource {Name}", name);
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Failed to retrieve photo." });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/trips/places/autocomplete/destinations
+    /// Autocompletes destination city/country suggestions using Google Places API (New) server-side.
+    /// </summary>
+    [HttpGet("places/autocomplete/destinations")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(List<DestinationAutocompleteResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> AutocompleteDestinations(
+        [FromQuery] string input,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(input) || input.Trim().Length < 2)
+        {
+            return Ok(new List<DestinationAutocompleteResultDto>());
+        }
+
+        try
+        {
+            var results = await _placeDiscoveryService.AutocompleteDestinationsAsync(input.Trim(), cancellationToken);
+            return Ok(results);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to autocomplete destinations for input '{Input}'", input);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Failed to autocomplete destinations." });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/trips/places/autocomplete/hotels
+    /// Searches and autocompletes hotels using Google Places API (New) server-side.
+    /// </summary>
+    [HttpGet("places/autocomplete/hotels")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(List<HotelSearchResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SearchHotels(
+        [FromQuery] string query,
+        [FromQuery] string? destination = null,
+        [FromQuery] int count = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Ok(new List<HotelSearchResultDto>());
+        }
+
+        try
+        {
+            var results = await _placeDiscoveryService.SearchHotelsAsync(query.Trim(), destination?.Trim(), count, cancellationToken);
+            return Ok(results);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to search hotels for query '{Query}' in '{Destination}'", query, destination);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Failed to search hotels." });
         }
     }
 

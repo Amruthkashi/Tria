@@ -110,7 +110,7 @@ interface ContextualAiState {
 
   // Card Selection & Place Details (Phase 4)
   selectedCardId: string | null;
-  setSelectedCardId: (id: string | null) => void;
+  setSelectedCardId: (id: string | number | null) => void;
   isPlaceDetailsOpen: boolean;
   selectedPlaceDetails: any | null;
   openPlaceDetails: (place: any) => void;
@@ -168,15 +168,15 @@ export const useContextualAiStore = create<ContextualAiState>((set, get) => ({
   errorMessage: null,
   tripId: undefined,
   selectedCardId: null,
-  setSelectedCardId: (id: string | null) => {
+  setSelectedCardId: (id: string | number | null) => {
     const current = get().selectedCardId;
-    const newId = id && typeof id === 'string' && id.trim() !== '' ? id.trim() : null;
+    const newId = id !== null && id !== undefined && String(id).trim() !== '' ? String(id).trim() : null;
     if (current === newId) return;
 
     // When card selection changes, clear any stale suggestions/pending actions from previously selected card
     set({
       selectedCardId: newId,
-      ...(newId === null || (get().activeContext && get().activeContext?.id !== newId)
+      ...(newId === null || (get().activeContext && String(get().activeContext?.id) !== newId)
         ? {
             suggestions: [],
             selectedSuggestionId: null,

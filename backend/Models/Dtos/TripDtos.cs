@@ -170,7 +170,14 @@ public record DiscoveredPlaceDto(
     string Source = "Curated",
     bool IsNearbyOrDayTrip = false,
     double? DistanceKm = null,
-    string? SubLocation = null
+    string? SubLocation = null,
+    string? PrimaryType = null,
+    List<string>? Types = null,
+    string? GoogleMapsUri = null,
+    string? WebsiteUri = null,
+    string? PriceLevel = null,
+    List<string>? PhotoUrls = null,
+    List<string>? WeekdayDescriptions = null
 );
 
 /// <summary>
@@ -397,6 +404,30 @@ public class ContextualActivityUndoResponse
     public string? ErrorMessage { get; set; }
 }
 
+/// <summary>
+/// Result for destination autocomplete using Google Places (New) autocomplete.
+/// </summary>
+public record DestinationAutocompleteResultDto(
+    string Id,
+    string City,
+    string Country,
+    string Formatted,
+    double? Latitude = null,
+    double? Longitude = null
+);
 
-
-
+/// <summary>
+/// Result for hotel search and autocomplete using Google Places (New).
+/// </summary>
+public record HotelSearchResultDto(
+    string Id,
+    string Name,
+    string Address,
+    string? City = null,
+    string? Country = null,
+    double? Latitude = null,
+    double? Longitude = null,
+    double? Rating = null,
+    int? UserRatingCount = null,
+    string? ImageUrl = null
+);

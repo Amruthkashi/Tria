@@ -24,6 +24,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeStore } from '@/stores/themeStore';
 import { getThemeColors, Colors, Gradients } from '@/constants/theme';
 import { useSemiAiStore } from '@/stores/semiAiStore';
+import { ensureUniqueActivityIds } from './semi-ai-itinerary';
 import {
   createTrip,
   updateTrip,
@@ -41,6 +42,7 @@ import {
 } from '@/services/presetPlaces';
 import { CalendarPickerModal } from '@/components/ui/CalendarPickerModal';
 import { parseLocalDate, toLocalDateString } from '@/services/dateUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 import {
   useAiModeStore,
@@ -139,10 +141,11 @@ const SuggestionCardImage = React.memo(function SuggestionCardImage({
     ? getDestinationCoverImage(cleanName)
     : getGenreFallbackImage(item.badge || item.category || 'Attractions');
 
-  const validRemoteUri =
-    !hasError && item.imageUrl && typeof item.imageUrl === 'string' && item.imageUrl.trim().startsWith('http')
-      ? item.imageUrl.trim()
-      : null;
+  let rawUri = !hasError && item.imageUrl && typeof item.imageUrl === 'string' ? item.imageUrl.trim() : null;
+  if (rawUri && rawUri.startsWith('/')) {
+    rawUri = `${API_BASE_URL}${rawUri}`;
+  }
+  const validRemoteUri = rawUri && (rawUri.startsWith('http://') || rawUri.startsWith('https://')) ? rawUri : null;
 
   const resolvedUri = validRemoteUri || fallbackUri || DEFAULT_TRAVEL_COVER_IMAGE;
 
@@ -518,7 +521,8 @@ export default function AiPlannerScreen() {
       const response = await generateAiModeItinerary(tripId, requestPayload);
 
       confirmTrip();
-      useSemiAiStore.getState().setGeneratedItinerary(response);
+      const normalized = ensureUniqueActivityIds(response) || response;
+      useSemiAiStore.getState().setGeneratedItinerary(normalized);
       useSemiAiStore.getState().setBackendTripId(tripId);
 
       // Navigate to existing Review Itinerary screen

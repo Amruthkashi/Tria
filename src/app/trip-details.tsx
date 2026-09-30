@@ -21,11 +21,15 @@ import { useSemiAiStore } from '@/stores/semiAiStore';
 import { verifyFlight } from '@/services/aviationstackService';
 import { lookupFlightByPNR } from '@/services/flightPnrService';
 import {
-  searchHotelsAutocomplete,
+  searchHotelsAutocomplete as searchHotelsGeoapify,
   HotelAutocompleteItem,
-  searchCitiesAutocomplete,
+  searchCitiesAutocomplete as searchCitiesGeoapify,
   CityAutocompleteItem,
 } from '@/services/geoapifyService';
+import {
+  searchDestinationsAutocomplete,
+  searchHotelsAutocomplete as searchHotelsBackend,
+} from '@/services/tripApi';
 import { toLocalDateString, parseOptionalDate } from '@/services/dateUtils';
 
 /*
@@ -161,6 +165,12 @@ const POPULAR_DESTINATIONS = [
   { city: 'Bangkok', country: 'Thailand', formatted: 'Bangkok, Thailand' },
 ];
 
+export const BUDGET_OPTIONS = [
+  { id: 'Budget', label: 'Budget', icon: '💰', desc: 'Hostels, local transit, budget eats' },
+  { id: 'Comfort', label: 'Comfort', icon: '💳', desc: 'Boutique stays, cabs, popular cafes' },
+  { id: 'Luxury', label: 'Luxury', icon: '✨', desc: '5-star resorts, fine dining, private tours' },
+];
+
 export default function TripDetailsScreen() {
   const isDark = useThemeStore((s) => s.isDark);
   const params = useLocalSearchParams<{
@@ -168,20 +178,76 @@ export default function TripDetailsScreen() {
     startDate?: string;
     endDate?: string;
     destination?: string;
+    budget?: string;
   }>();
   const isSemiAi = params.mode === 'semi-ai';
 
+  const storeTripContext = useSemiAiStore((s) => s.tripContext);
+  const selectedPlaces = useSemiAiStore((s) => s.selectedPlaces);
+  const selectedPlacesDestination = useSemiAiStore((s) => s.selectedPlacesDestination);
+
   // Trip details
-  const [destination, setDestination] = useState(params.destination || '');
+  const [destination, setDestination] = useState(
+    params.destination || storeTripContext?.destination || ''
+  );
+  const previousConfirmedDestRef = useRef<string>(
+    params.destination || storeTripContext?.destination || ''
+  );
   const [destinationSuggestions, setDestinationSuggestions] = useState<CityAutocompleteItem[]>([]);
   const [loadingDestinations, setLoadingDestinations] = useState(false);
   const [showDestinationSuggestions, setShowDestinationSuggestions] = useState(false);
   const [startDate, setStartDate] = useState<Date | null>(() => parseOptionalDate(params.startDate));
   const [endDate, setEndDate] = useState<Date | null>(() => parseOptionalDate(params.endDate));
-  const [budget, setBudget] = useState('50,000');
+  const [budget, setBudget] = useState<string>(params.budget || storeTripContext?.budget || '');
 
-  const handleDestinationChange = async (value: string) => {
-    setDestination(value);
+  const requestDestinationChange = (
+    newDest: string,
+    onConfirmed: () => void,
+    onCancelled?: () => void
+  ) => {
+    const currentDest = (
+      selectedPlacesDestination ||
+      previousConfirmedDestRef.current ||
+      destination
+    ).trim();
+    const hasExistingPlaces = isSemiAi && selectedPlaces.length > 0;
+    const isDifferent =
+      currentDest.length > 0 &&
+      newDest.trim().toLowerCase() !== currentDest.toLowerCase();
+
+    if (hasExistingPlaces && isDifferent) {
+      Alert.alert(
+        'Change Destination?',
+        `You have ${selectedPlaces.length} places selected for ${currentDest}. Changing destination will remove these selections.`,
+        [
+          {
+            text: `Keep ${currentDest} / Cancel`,
+            style: 'cancel',
+            onPress: () => {
+              onCancelled?.();
+            },
+          },
+          {
+            text: 'Change Destination',
+            style: 'destructive',
+            onPress: () => {
+              useSemiAiStore.getState().clearSelectedPlaces();
+              previousConfirmedDestRef.current = newDest;
+              onConfirmed();
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    if (newDest.trim().length > 0) {
+      previousConfirmedDestRef.current = newDest;
+    }
+    onConfirmed();
+  };
+
+  const executeDestinationSearch = async (value: string) => {
     const q = value.trim().toLowerCase();
 
     if (q.length >= 2) {
@@ -197,14 +263,22 @@ export default function TripDetailsScreen() {
       }));
       setDestinationSuggestions(localMatches);
 
-      // 2. Fetch live Geoapify autocomplete
+      // 2. Fetch live Google Places (New) destination autocomplete via backend (with Geoapify fallback)
       setLoadingDestinations(true);
       try {
-        const liveCities = await searchCitiesAutocomplete(value);
+        let liveCities = await searchDestinationsAutocomplete(value);
+        if (!liveCities || liveCities.length === 0) {
+          liveCities = await searchCitiesGeoapify(value);
+        }
         const combined = [...localMatches];
         for (const c of liveCities) {
           if (!combined.some((item) => item.city.toLowerCase() === c.city.toLowerCase())) {
-            combined.push(c);
+            combined.push({
+              id: c.id,
+              city: c.city,
+              country: c.country,
+              formatted: c.formatted,
+            });
           }
         }
         setDestinationSuggestions(combined);
@@ -219,10 +293,45 @@ export default function TripDetailsScreen() {
     }
   };
 
+  const handleDestinationChange = (value: string) => {
+    const currentDest = (
+      selectedPlacesDestination ||
+      previousConfirmedDestRef.current ||
+      ''
+    ).trim();
+    const hasExistingPlaces = isSemiAi && selectedPlaces.length > 0;
+
+    if (hasExistingPlaces && currentDest.length > 0 && value.trim().toLowerCase() !== currentDest.toLowerCase()) {
+      requestDestinationChange(
+        value,
+        () => {
+          setDestination(value);
+          executeDestinationSearch(value);
+        },
+        () => {
+          setDestination(currentDest);
+        }
+      );
+      return;
+    }
+
+    setDestination(value);
+    executeDestinationSearch(value);
+  };
+
   const selectDestinationSuggestion = (item: CityAutocompleteItem) => {
-    setDestination(item.city);
-    setShowDestinationSuggestions(false);
-    setDestinationSuggestions([]);
+    requestDestinationChange(
+      item.city,
+      () => {
+        setDestination(item.city);
+        setShowDestinationSuggestions(false);
+        setDestinationSuggestions([]);
+      },
+      () => {
+        setShowDestinationSuggestions(false);
+        setDestinationSuggestions([]);
+      }
+    );
   };
 
   // Calendar modal
@@ -234,11 +343,28 @@ export default function TripDetailsScreen() {
   const [calendarSelection, setCalendarSelection] = useState<'start' | 'end'>('start');
 
   // Booking selections
-  const [selectedBookings, setSelectedBookings] = useState<{ [key: string]: boolean }>({
-    Flights: false,
-    Hotel: false,
-    Transport: false,
-    'Nothing yet': false,
+  const [selectedBookings, setSelectedBookings] = useState<{ [key: string]: boolean }>(() => {
+    const b = storeTripContext?.bookingDetails;
+    if (b) {
+      const f = Boolean(b.flight?.airline || b.flight?.flightNumber || b.flight?.pnr);
+      const h = Boolean(b.hotel?.hotelName || b.hotel?.location);
+      const t = Boolean(b.transport?.carRental || b.transport?.rentalCompany || b.transport?.pickupLocation);
+      const ny = Boolean(b.nothingYet);
+      if (f || h || t || ny) {
+        return {
+          Flights: f,
+          Hotel: h,
+          Transport: t,
+          'Nothing yet': ny,
+        };
+      }
+    }
+    return {
+      Flights: false,
+      Hotel: false,
+      Transport: false,
+      'Nothing yet': false,
+    };
   });
 
   const [bookingModalVisible, setBookingModalVisible] = useState(false);
@@ -501,8 +627,24 @@ export default function TripDetailsScreen() {
     if (value.trim().length >= 2) {
       setLoadingHotels(true);
       try {
-        const results = await searchHotelsAutocomplete(value);
-        setHotelSuggestions(results);
+        const dest = (destination || '').trim();
+        const backendHotels = await searchHotelsBackend(value, dest);
+        if (backendHotels && backendHotels.length > 0) {
+          setHotelSuggestions(
+            backendHotels.map((r) => ({
+              id: r.id,
+              name: r.name,
+              address: r.address,
+              city: r.city || '',
+              country: r.country || '',
+              lat: r.latitude ?? undefined,
+              lon: r.longitude ?? undefined,
+            }))
+          );
+        } else {
+          const fallbackResults = await searchHotelsGeoapify(value);
+          setHotelSuggestions(fallbackResults);
+        }
       } catch {
         setHotelSuggestions([]);
       } finally {
@@ -608,6 +750,10 @@ export default function TripDetailsScreen() {
         Transport: false,
         'Nothing yet': true,
       });
+      setBookingDetails((previous: any) => ({
+        ...previous,
+        nothingYet: true,
+      }));
       return;
     }
 
@@ -615,6 +761,10 @@ export default function TripDetailsScreen() {
       ...previous,
       'Nothing yet': false,
       [bookingType]: true,
+    }));
+    setBookingDetails((previous: any) => ({
+      ...previous,
+      nothingYet: false,
     }));
 
     setActiveBooking(bookingType);
@@ -636,19 +786,9 @@ export default function TripDetailsScreen() {
     }));
   };
 
-  const handleContinue = () => {
-    if (!startDate || !endDate) {
-      Alert.alert(
-        'Select Travel Dates',
-        'Please select your trip start and end dates from the calendar to continue.',
-        [{ text: 'Choose Dates', onPress: openCalendar }]
-      );
-      return;
-    }
-
-    const chosenDestination = destination.trim() || 'Goa';
-    const formattedStartDate = toLocalDateString(startDate);
-    const formattedEndDate = toLocalDateString(endDate);
+  const proceedNavigation = (chosenDestination: string) => {
+    const formattedStartDate = toLocalDateString(startDate!);
+    const formattedEndDate = toLocalDateString(endDate!);
     const daysCount = numberOfDays || 1;
 
     if (isSemiAi) {
@@ -658,7 +798,7 @@ export default function TripDetailsScreen() {
         startDate: formattedStartDate,
         endDate: formattedEndDate,
         numberOfDays: daysCount,
-        budget: budget || '50,000',
+        budget: budget,
         bookingDetails,
       });
 
@@ -670,7 +810,7 @@ export default function TripDetailsScreen() {
           startDate: formattedStartDate,
           endDate: formattedEndDate,
           numberOfDays: String(daysCount),
-          budget: budget || '50,000',
+          budget: budget,
           bookingDetails: JSON.stringify(bookingDetails),
         },
       } as any);
@@ -686,11 +826,72 @@ export default function TripDetailsScreen() {
         startDate: formattedStartDate,
         endDate: formattedEndDate,
         numberOfDays: String(daysCount),
-        budget: budget || '50,000',
+        budget: budget,
         bookingDetails: JSON.stringify(bookingDetails),
         mode: 'manual',
       },
     } as any);
+  };
+
+  const handleContinue = () => {
+    const trimmedDest = destination.trim();
+    if (!trimmedDest) {
+      Alert.alert(
+        'Destination Required',
+        'Please enter or select a destination for your trip.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    if (!startDate || !endDate) {
+      Alert.alert(
+        'Select Travel Dates',
+        'Please select your trip start and end dates from the calendar to continue.',
+        [{ text: 'Choose Dates', onPress: openCalendar }]
+      );
+      return;
+    }
+
+    if (!budget) {
+      Alert.alert(
+        'Select Budget',
+        'Please select your budget level (Budget, Comfort, or Luxury) to continue.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    const hasBookingChoice = Object.values(selectedBookings).some(Boolean);
+    if (!hasBookingChoice) {
+      Alert.alert(
+        'Booking Status Required',
+        'Please tell us if you have already booked anything, or select "Nothing yet".',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    const currentDest = (
+      selectedPlacesDestination ||
+      previousConfirmedDestRef.current ||
+      ''
+    ).trim();
+    const hasExistingPlaces = isSemiAi && selectedPlaces.length > 0;
+    if (hasExistingPlaces && currentDest.length > 0 && trimmedDest.toLowerCase() !== currentDest.toLowerCase()) {
+      requestDestinationChange(
+        trimmedDest,
+        () => {
+          proceedNavigation(trimmedDest);
+        },
+        () => {
+          setDestination(currentDest);
+        }
+      );
+      return;
+    }
+
+    proceedNavigation(trimmedDest);
   };
 
   const getBookingSummary = (type: string) => {
@@ -766,9 +967,15 @@ export default function TripDetailsScreen() {
           {destination.length > 0 && (
             <TouchableOpacity
               onPress={() => {
-                setDestination('');
-                setShowDestinationSuggestions(false);
-                setDestinationSuggestions([]);
+                requestDestinationChange(
+                  '',
+                  () => {
+                    setDestination('');
+                    setShowDestinationSuggestions(false);
+                    setDestinationSuggestions([]);
+                  },
+                  () => {}
+                );
               }}
               hitSlop={8}
             >
@@ -890,18 +1097,46 @@ export default function TripDetailsScreen() {
 
         {/* BUDGET */}
         <Text style={[styles.sectionLabel, { color: isDark ? '#A5B4FC' : '#535C64' }]}>
-          WHAT'S YOUR APPROXIMATE BUDGET?
+          WHAT'S YOUR BUDGET?
         </Text>
-        <View style={[styles.inputContainer, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-          <Text style={[styles.rupee, { color: accentColor }]}>₹</Text>
-          <TextInput
-            value={budget}
-            onChangeText={setBudget}
-            keyboardType="numeric"
-            style={[styles.input, { color: textPrimary }]}
-            placeholder="50,000"
-            placeholderTextColor={isDark ? '#64748B' : '#A5AAB0'}
-          />
+        <View style={styles.budgetRow}>
+          {BUDGET_OPTIONS.map((opt) => {
+            const isSelected = budget === opt.id;
+            return (
+              <TouchableOpacity
+                key={opt.id}
+                activeOpacity={0.8}
+                onPress={() => setBudget(opt.id)}
+                style={[
+                  styles.budgetCard,
+                  { backgroundColor: cardBg, borderColor: cardBorder },
+                  isSelected && {
+                    borderColor: accentColor,
+                    backgroundColor: isDark ? 'rgba(29, 76, 125, 0.25)' : '#EFF8FF',
+                  },
+                ]}
+              >
+                <Text style={styles.budgetIcon}>{opt.icon}</Text>
+                <Text
+                  style={[
+                    styles.budgetTitle,
+                    { color: isSelected ? accentColor : textPrimary },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.budgetDesc,
+                    { color: isSelected ? (isDark ? '#93C5FD' : '#1D4C7D') : textSec },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {opt.desc}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* BOOKINGS */}
@@ -1405,7 +1640,7 @@ export default function TripDetailsScreen() {
                         elevation: 4,
                       }}
                     >
-                      {hotelSuggestions.slice(0, 4).map((item) => (
+                      {hotelSuggestions.slice(0, 8).map((item) => (
                         <TouchableOpacity
                           key={item.id}
                           onPress={() => selectHotelSuggestion(item)}
@@ -2160,5 +2395,34 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 20,
+  },
+  budgetCard: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  budgetIcon: {
+    fontSize: 22,
+    marginBottom: 6,
+  },
+  budgetTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  budgetDesc: {
+    fontSize: 10,
+    textAlign: 'center',
+    lineHeight: 13,
   },
 });

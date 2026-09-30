@@ -22,6 +22,7 @@ import {
   getGenreFallbackImage,
 } from './presetPlaces';
 import { discoverPlacesFromBackend } from './tripApi';
+import { API_BASE_URL } from '@/lib/api';
 
 export type PlaceCategory =
   | 'All'
@@ -32,7 +33,8 @@ export type PlaceCategory =
   | 'Religious'
   | 'Nature'
   | 'Shopping'
-  | 'Nightlife';
+  | 'Nightlife'
+  | 'Activities';
 
 /**
  * Normalized Place Model shared across all discovery tiers and modes (Manual & Semi-AI)
@@ -54,6 +56,7 @@ export interface NormalizedPlace {
   websiteUrl?: string;
   mapsUrl?: string;
   imageUrl: string;
+  photoUrls?: string[];
   imageSource?: 'google' | 'wikimedia' | 'fallback' | 'curated' | 'geoapify';
   imageAttribution?: string;
   source?: 'google' | 'geoapify' | 'wikimedia' | 'curated';
@@ -143,7 +146,13 @@ async function enrichPlacesWithWikimediaPhotos(
 ): Promise<NormalizedPlace[]> {
   const needsPhoto = places
     .map((p, idx) => ({ place: p, index: idx }))
-    .filter(({ place }) => place.imageSource !== 'google' && !place.imageUrl.includes('upload.wikimedia.org'))
+    .filter(
+      ({ place }) =>
+        place.imageSource !== 'google' &&
+        place.source !== 'google' &&
+        !place.imageUrl.includes('/api/trips/places/photo') &&
+        !place.imageUrl.includes('upload.wikimedia.org')
+    )
     .slice(0, maxEnrich);
 
   if (needsPhoto.length === 0) return places;
@@ -210,10 +219,38 @@ export async function getPlacesForDestination(
         else if (cat.includes('nature') || cat.includes('park') || cat.includes('waterfall') || cat.includes('wildlife')) mappedCategory = 'Nature';
         else if (cat.includes('shop') || cat.includes('bazaar') || cat.includes('market')) mappedCategory = 'Shopping';
         else if (cat.includes('night') || cat.includes('club') || cat.includes('bar') || cat.includes('pub')) mappedCategory = 'Nightlife';
+        else if (cat.includes('activit') || cat.includes('adventure') || cat.includes('sport') || cat.includes('tour')) mappedCategory = 'Activities';
         else mappedCategory = 'Attractions';
 
-        const timings = bp.openingTime && bp.closingTime ? `${bp.openingTime} - ${bp.closingTime}` : undefined;
+        let timings = bp.openingTime && bp.closingTime ? `${bp.openingTime} - ${bp.closingTime}` : undefined;
+        if (!timings && bp.weekdayDescriptions && bp.weekdayDescriptions.length > 0) {
+          timings = bp.weekdayDescriptions[0];
+        }
         const locationDisplay = bp.subLocation ? `${bp.location} • ${bp.subLocation}` : bp.location;
+
+        let resolvedImageUrl = bp.imageUrl || '';
+        if (resolvedImageUrl.startsWith('/')) {
+          resolvedImageUrl = `${API_BASE_URL}${resolvedImageUrl}`;
+        }
+        if (!resolvedImageUrl) {
+          resolvedImageUrl = getGenreFallbackImage(bp.category);
+        }
+
+        const resolvedPhotoUrls = (bp.photoUrls || []).map((url) =>
+          url.startsWith('/') ? `${API_BASE_URL}${url}` : url
+        );
+
+        let resolvedSource: 'google' | 'geoapify' | 'wikimedia' | 'curated' = 'curated';
+        if (bp.source === 'GooglePlaces' || bp.source === 'google') resolvedSource = 'google';
+        else if (bp.source === 'Geoapify' || bp.source === 'geoapify') resolvedSource = 'geoapify';
+        else if (bp.source === 'Wikipedia' || bp.source === 'wikimedia') resolvedSource = 'wikimedia';
+
+        let resolvedImageSource: 'google' | 'wikimedia' | 'fallback' | 'curated' | 'geoapify' = 'fallback';
+        if (bp.imageSource === 'google') resolvedImageSource = 'google';
+        else if (bp.imageSource === 'wikimedia') resolvedImageSource = 'wikimedia';
+        else if (bp.imageSource === 'curated') resolvedImageSource = 'curated';
+        else if (bp.imageSource === 'geoapify') resolvedImageSource = 'geoapify';
+        else if (resolvedSource === 'google' && resolvedImageUrl && !resolvedImageUrl.includes('unsplash') && !resolvedImageUrl.includes('genre_')) resolvedImageSource = 'google';
 
         return {
           id: bp.id,
@@ -223,12 +260,19 @@ export async function getPlacesForDestination(
           latitude: typeof bp.latitude === 'number' ? bp.latitude : undefined,
           longitude: typeof bp.longitude === 'number' ? bp.longitude : undefined,
           category: mappedCategory,
+          primaryType: bp.primaryType || undefined,
+          types: bp.types || undefined,
           rating: typeof bp.rating === 'number' ? bp.rating : null,
           userRatingCount: bp.userRatingCount || undefined,
           description: bp.description || undefined,
-          imageUrl: bp.imageUrl || getGenreFallbackImage(bp.category),
-          imageSource: (bp.imageSource as any) || 'fallback',
-          source: (bp.source as any) || 'curated',
+          imageUrl: resolvedImageUrl,
+          photoUrls: resolvedPhotoUrls.length > 0 ? resolvedPhotoUrls : undefined,
+          imageSource: resolvedImageSource,
+          source: resolvedSource,
+          mapsUrl: bp.googleMapsUri || undefined,
+          websiteUrl: bp.websiteUri || undefined,
+          priceLevel: bp.priceLevel || undefined,
+          openingHours: bp.weekdayDescriptions && bp.weekdayDescriptions.length > 0 ? bp.weekdayDescriptions : undefined,
           duration: `${bp.estimatedVisitDurationMinutes || 90} mins`,
           estimatedDurationMinutes: bp.estimatedVisitDurationMinutes || 90,
           timings,

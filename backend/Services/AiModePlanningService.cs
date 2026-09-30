@@ -165,6 +165,11 @@ public class AiModePlanningService : IAiModePlanningService
         for (int d = 0; d < parsedResponse!.Days.Count; d++)
         {
             var day = parsedResponse.Days[d];
+            if (day.DayNumber <= 0)
+            {
+                day.DayNumber = d + 1;
+            }
+
             if (string.IsNullOrWhiteSpace(day.Date) && trip.StartDate.HasValue)
             {
                 day.Date = trip.StartDate.Value.AddDays(d).ToString("yyyy-MM-dd");
@@ -173,7 +178,7 @@ public class AiModePlanningService : IAiModePlanningService
             for (int a = 0; a < day.Activities.Count; a++)
             {
                 var act = day.Activities[a];
-                if (string.IsNullOrWhiteSpace(act.Id))
+                if (string.IsNullOrWhiteSpace(act.Id) || act.Id.StartsWith("act-0-", StringComparison.OrdinalIgnoreCase))
                 {
                     act.Id = $"act-{day.DayNumber}-{a + 1}";
                 }

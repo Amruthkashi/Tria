@@ -21,6 +21,7 @@ import { useSemiAiStore } from '@/stores/semiAiStore';
 import { useAiModeStore } from '@/stores/aiModeStore';
 import { useAiRefinementStore } from '@/stores/aiRefinementStore';
 import { useAuthStore } from '@/stores/authStore';
+import { API_BASE_URL } from '@/lib/api';
 import { AiRefinementSheet } from '@/components/ai/AiRefinementSheet';
 import { useContextualAiStore } from '@/stores/contextualAiStore';
 import { ContextualActivityAiPanel } from '@/components/ai/ContextualActivityAiPanel';
@@ -42,40 +43,42 @@ import {
 
 // Helper to guarantee every activity in the itinerary has a globally unique ID
 export const ensureUniqueActivityIds = (resp: SemiAiGenerationResponse | null): SemiAiGenerationResponse | null => {
-  if (!resp || !resp.days) return resp;
+  if (!resp) return resp;
+  const rawDays = resp.days || (resp as any).Days;
+  if (!Array.isArray(rawDays)) return resp;
   const seenIds = new Set<string>();
-  let hasChanges = false;
 
-  const days = resp.days.map((day, dayIdx) => {
-    const dayNum = day.dayNumber || dayIdx + 1;
-    let dayChanged = false;
-    const activities = (day.activities || []).map((act, actIdx) => {
-      let currentId = act.id ? String(act.id).trim() : '';
+  const days = rawDays.map((rawDay: any, dayIdx: number) => {
+    const dayNum = Number(rawDay.dayNumber ?? rawDay.DayNumber ?? rawDay.day ?? dayIdx + 1);
+    const rawActs = rawDay.activities || rawDay.Activities || [];
+
+    const activities = (Array.isArray(rawActs) ? rawActs : []).map((act: any, actIdx: number) => {
+      let currentId = act.id != null ? String(act.id).trim() : '';
       if (!currentId || seenIds.has(currentId)) {
-        const baseTitle = (act.title || 'act').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().slice(0, 24);
-        currentId = `act-d${dayNum}-${actIdx}-${baseTitle}`;
+        currentId = `act-d${dayNum}-${actIdx + 1}`;
+        let suffix = 1;
         while (seenIds.has(currentId)) {
-          currentId = `${currentId}-${Math.random().toString(36).substring(2, 6)}`;
+          currentId = `act-d${dayNum}-${actIdx + 1}-${suffix++}`;
         }
-        dayChanged = true;
-        hasChanges = true;
-        seenIds.add(currentId);
-        return { ...act, id: currentId };
       }
       seenIds.add(currentId);
-      return act;
+      return {
+        ...act,
+        id: currentId,
+      };
     });
 
-    if (dayChanged) {
-      return { ...day, activities };
-    }
-    return day;
+    return {
+      ...rawDay,
+      dayNumber: dayNum,
+      activities,
+    };
   });
 
-  if (hasChanges) {
-    return { ...resp, days };
-  }
-  return resp;
+  return {
+    ...resp,
+    days,
+  };
 };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -158,7 +161,7 @@ export default function SemiAiItineraryScreen() {
     prev?: SemiAiActivityDto,
     next?: SemiAiActivityDto
   ) => ({
-    id: act.id,
+    id: String(act.id),
     title: act.title,
     category: act.category,
     destination: destinationParam || aiModeDestination || '',
@@ -170,8 +173,8 @@ export default function SemiAiItineraryScreen() {
     longitude: act.longitude,
     description: act.description,
     imageUrl: act.imageUrl,
-    dayNumber: day.dayNumber,
-    date: day.date,
+    dayNumber: Number(day.dayNumber ?? (day as any).DayNumber ?? (day as any).day ?? 1),
+    date: day.date || (day as any).Date,
     isFixed: act.isFixed,
     notes: act.notes,
     previousActivity: prev
@@ -444,17 +447,31 @@ export default function SemiAiItineraryScreen() {
     insightText: isDark ? '#C7D2FE' : '#4338CA',
   };
 
-  const days: SemiAiDayDto[] = itinerary?.days || [];
-  const currentDay = days.find((d) => d.dayNumber === selectedDayNumber) || days[0];
+  const days: SemiAiDayDto[] = useMemo(() => {
+    const rawDays = itinerary?.days || (itinerary as any)?.Days;
+    if (!Array.isArray(rawDays)) return [];
+    return rawDays.map((d: any, idx: number) => ({
+      ...d,
+      dayNumber: Number(d.dayNumber ?? d.DayNumber ?? d.day ?? idx + 1),
+      activities: d.activities || d.Activities || [],
+    }));
+  }, [itinerary]);
+
+  const currentDay = useMemo(() => {
+    return days.find((d) => Number(d.dayNumber) === Number(selectedDayNumber)) || days[0];
+  }, [days, selectedDayNumber]);
+
   const realActivities = useMemo(() => {
-    return (currentDay?.activities || []).filter((a) => !isTransportActivity(a));
-  }, [currentDay?.activities]);
-  const unscheduledPlaces = itinerary?.unscheduledPlaces || [];
+    const rawActs = currentDay?.activities || (currentDay as any)?.Activities || [];
+    return (rawActs || []).filter((a: any) => !isTransportActivity(a));
+  }, [currentDay?.activities, (currentDay as any)?.Activities]);
+
+  const unscheduledPlaces = itinerary?.unscheduledPlaces || (itinerary as any)?.UnscheduledPlaces || [];
 
   // Synchronize and clean up selection when switching days or when activities change
   useEffect(() => {
     if (selectedCardId && currentDay) {
-      const exists = realActivities.some((a) => a.id === selectedCardId);
+      const exists = realActivities.some((a) => String(a.id) === String(selectedCardId));
       if (!exists) {
         setSelectedCardId(null);
       }
@@ -620,7 +637,7 @@ export default function SemiAiItineraryScreen() {
               contentContainerStyle={styles.daySelectorContent}
             >
               {days.map((day) => {
-                const isSelected = day.dayNumber === selectedDayNumber;
+                const isSelected = Number(day.dayNumber) === Number(selectedDayNumber);
                 return (
                   <TouchableOpacity
                     key={`day-tab-${day.dayNumber}`}
@@ -631,7 +648,7 @@ export default function SemiAiItineraryScreen() {
                         borderColor: isSelected ? colors.cardSelectedBorder : colors.cardBorder,
                       },
                     ]}
-                    onPress={() => setSelectedDayNumber(day.dayNumber)}
+                    onPress={() => setSelectedDayNumber(Number(day.dayNumber))}
                     activeOpacity={0.7}
                   >
                     <Text
@@ -748,7 +765,7 @@ export default function SemiAiItineraryScreen() {
 
                         {/* Activity Card */}
                         {(() => {
-                          const isSelected = Boolean(act.id && selectedCardId === act.id);
+                          const isSelected = Boolean(act.id != null && selectedCardId != null && String(selectedCardId) === String(act.id));
                           const handleCardPress = () => {
                             if (Date.now() - ignoreCardPressRef.current < 450) {
                               return;
@@ -756,7 +773,7 @@ export default function SemiAiItineraryScreen() {
                             if (isSelected) {
                               setSelectedCardId(null);
                             } else {
-                              setSelectedCardId(act.id);
+                              setSelectedCardId(String(act.id));
                             }
                           };
 
@@ -946,7 +963,11 @@ export default function SemiAiItineraryScreen() {
                               >
                                 {act.imageUrl ? (
                                   <ExpoImage
-                                    source={{ uri: act.imageUrl }}
+                                    source={{
+                                      uri: act.imageUrl.startsWith('/')
+                                        ? `${API_BASE_URL}${act.imageUrl}`
+                                        : act.imageUrl,
+                                    }}
                                     style={styles.activityThumb}
                                     contentFit="cover"
                                     transition={200}
@@ -1057,7 +1078,7 @@ export default function SemiAiItineraryScreen() {
 
               {showUnscheduled && (
                 <View style={[styles.unscheduledList, { borderColor: colors.cardBorder }]}>
-                  {unscheduledPlaces.map((un, idx) => (
+                  {unscheduledPlaces.map((un: any, idx: number) => (
                     <View
                       key={`un-${un.placeId || idx}`}
                       style={[

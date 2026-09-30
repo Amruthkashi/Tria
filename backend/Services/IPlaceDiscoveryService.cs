@@ -56,6 +56,10 @@ public class CandidatePlaceDto
     public double? DistanceKm { get; set; }
     public string? SubLocation { get; set; }
     public bool IsVerified { get; set; } = true;
+    public int? UserRatingCount { get; set; }
+    public string? GoogleMapsUri { get; set; }
+    public string? PriceLevel { get; set; }
+    public List<string>? PhotoUrls { get; set; }
 }
 
 public interface IPlaceDiscoveryService
@@ -125,5 +129,31 @@ public interface IPlaceDiscoveryService
         string destination,
         int count = 10,
         string? budget = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolves a Google Places (New) photo resource name to a public CDN URI on lh3.googleusercontent.com
+    /// using server-side credentials. Caches resolved CDN URIs in memory for 24 hours.
+    /// </summary>
+    Task<string?> GetGooglePlacePhotoUriAsync(
+        string photoName,
+        int maxHeight = 600,
+        int maxWidth = 800,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Autocomplete travel destinations using Google Places (New) Autocomplete API with server-side key.
+    /// </summary>
+    Task<List<DestinationAutocompleteResultDto>> AutocompleteDestinationsAsync(
+        string input,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Search and autocomplete hotels using Google Places (New) Text Search with server-side key.
+    /// </summary>
+    Task<List<HotelSearchResultDto>> SearchHotelsAsync(
+        string query,
+        string? destination = null,
+        int count = 10,
         CancellationToken cancellationToken = default);
 }

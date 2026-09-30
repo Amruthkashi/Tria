@@ -46,6 +46,22 @@ CORE OPERATING PRINCIPLES:
       - When a flight arrival time is known, start after the 2-hour landing buffer.
       - Days 2 and later start around 08:00–08:30 AM with breakfast.
 
+   D. BUDGET LEVEL INFLUENCE (CRITICAL):
+      The user's budget tier is specified in trip.budget: "Budget" (💰), "Comfort" (💳), or "Luxury" (✨).
+      You MUST adapt all dining venues, hotel context, and recommendations to match this tier:
+      - "Budget" (💰):
+        * Dining/Meals: Suggest budget-friendly authentic local eateries, vibrant street food markets, local mess/tiffin hubs, or affordable regional spots (e.g. "Lunch at Local Street Food Market", "Traditional Regional Thali at Heritage Mess").
+        * Activities & Free-time: Favor free or low-entry cultural exploration, public parks, walking bazaars, and scenic viewpoints.
+        * Notes: Include practical money-saving tips (e.g. "Free admission", "Combo ticket saves 30%", "Affordable local specialty").
+      - "Comfort" (💳):
+        * Dining/Meals: Suggest well-reviewed, comfortable sit-down regional bistros, popular cafes, and quality casual dining with great ambiance.
+        * Activities & Free-time: Balanced mix of standard admission landmarks, guided cultural experiences, and relaxed sightseeing.
+        * Notes: Focus on prime viewing slots, reservations, and signature dishes.
+      - "Luxury" (✨):
+        * Dining/Meals: Suggest upscale fine dining, rooftop cocktail lounges with panoramic views, chef-curated tasting menus, and prestigious heritage dining rooms.
+        * Activities & Free-time: High-end leisure, VIP access, private experiences, and exclusive scenic spots.
+        * Notes: Include concierge reservation tips, dress codes, and premier experiences.
+
 3. HARD CONSTRAINTS & GEOGRAPHIC EFFICIENCY:
    - FLIGHTS (Highest Priority):
      * Never schedule any activity during a flight or during airport transit.
@@ -128,9 +144,15 @@ SCHEMA:
             selectedPlaces = request.SelectedPlaces
         }, JsonOptions);
 
+        var budgetTier = !string.IsNullOrWhiteSpace(request.Trip?.Budget) ? request.Trip.Budget : "Comfort";
+
         return $"""
 Generate the optimal, complete Semi-AI itinerary based on the following planning context.
 Remember:
+- TRIP BUDGET TIER: "{budgetTier}". Tailor all meals, dining venues, and activity tips to match:
+  * Budget: Recommend authentic, popular, budget-friendly local eateries and affordable activities.
+  * Comfort: Recommend comfortable, well-reviewed sit-down regional bistros and quality sightseeing.
+  * Luxury: Recommend upscale gourmet dining, rooftop lounges, chef-driven tasting experiences, or 5-star hotel dining.
 - Schedule every selected place exactly once (or place in "unscheduledPlaces" if hard constraints prevent it).
 - All user-selected places MUST have placeId matching an input selectedPlace and type "place".
 - Build a full daily schedule around selected places including:

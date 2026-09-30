@@ -30,10 +30,10 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
 
         _providers = new List<IPlaceDiscoveryProvider>
         {
-            new CuratedSeedDiscoveryProvider(),
+            new GooglePlacesDiscoveryProvider(_httpClient, _configuration, _logger),
             new WikipediaDiscoveryProvider(_httpClient, _logger),
             new GeoapifyDiscoveryProvider(_httpClient, _configuration, _logger),
-            new GooglePlacesDiscoveryProvider(_httpClient, _configuration, _logger)
+            new CuratedSeedDiscoveryProvider()
         };
     }
 
@@ -97,92 +97,123 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
 
         var rawCandidates = new List<CandidatePlaceDto>();
 
-        // 2. Curated Seed Places (Instant, zero API latency)
-        var seedPlaces = GetCuratedSeedPlaces(anchor.DestinationName);
-        if (seedPlaces.Count > 0)
+        // 2. PRIMARY SOURCE: Upgraded Multi-Category Google Places Discovery (up to 120 places with photos, ratings, reviews)
+        var googleProvider = _providers.OfType<GooglePlacesDiscoveryProvider>().FirstOrDefault();
+        List<DiscoveredPlaceDto> googlePlaces = new();
+        if (googleProvider != null && !string.IsNullOrWhiteSpace(googleApiKey))
         {
-            rawCandidates.AddRange(seedPlaces);
-        }
-
-        // 3. Launch Concurrent Discovery Tasks via Task.WhenAll
-        var discoveryTasks = new List<Task<(string Source, List<CandidatePlaceDto> Places, long ElapsedMs)>>();
-
-        // Task A: Wikipedia GeoSearch (strict coordinate bounding, zero cost)
-        discoveryTasks.Add(Task.Run(async () =>
-        {
-            var sw = Stopwatch.StartNew();
-            var list = await SearchWikipediaGeoPlacesAsync(anchor, cancellationToken);
-            sw.Stop();
-            return ("WikipediaGeoSearch", list, sw.ElapsedMilliseconds);
-        }, cancellationToken));
-
-        // Task B: Google Places Attractions (geographically restricted with circular locationBias)
-        if (!string.IsNullOrWhiteSpace(googleApiKey))
-        {
-            discoveryTasks.Add(Task.Run(async () =>
+            try
             {
                 var sw = Stopwatch.StartNew();
-                var list = await SearchGooglePlacesAsync(anchor, profile, googleApiKey, cancellationToken);
+                googlePlaces = await googleProvider.DiscoverPlacesAsync(anchor, cancellationToken);
                 sw.Stop();
-                return ("GooglePlaces", list, sw.ElapsedMilliseconds);
-            }, cancellationToken));
+                _metrics.SourceTimingsMs["GooglePlaces"] = sw.ElapsedMilliseconds;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Primary Google Places multi-category discovery failed for {Destination}", anchor.DestinationName);
+            }
         }
 
-        // Task C: Hotels (Conditional: only when accommodation needed)
+        if (googlePlaces.Count > 0)
+        {
+            foreach (var gp in googlePlaces)
+            {
+                rawCandidates.Add(new CandidatePlaceDto
+                {
+                    Id = gp.Id,
+                    Name = gp.Name,
+                    Category = gp.Category,
+                    Location = gp.Location,
+                    Address = gp.Address,
+                    Latitude = gp.Latitude,
+                    Longitude = gp.Longitude,
+                    Rating = gp.Rating ?? 4.5,
+                    Description = gp.Description,
+                    ImageUrl = gp.ImageUrl, // Real server-side photo proxy URL!
+                    EstimatedVisitDurationMinutes = gp.EstimatedVisitDurationMinutes > 0 ? gp.EstimatedVisitDurationMinutes : 90,
+                    OpeningTime = gp.OpeningTime,
+                    ClosingTime = gp.ClosingTime,
+                    Source = "GooglePlaces",
+                    SubLocation = gp.SubLocation,
+                    IsVerified = true
+                });
+            }
+        }
+
+        // 3. Hotels Discovery (if accommodation is needed, query Google Places Hotels)
         if (needsHotels && !string.IsNullOrWhiteSpace(googleApiKey))
         {
-            discoveryTasks.Add(Task.Run(async () =>
+            try
             {
                 var sw = Stopwatch.StartNew();
-                var list = await DiscoverHotelsAsync(anchor, profile, googleApiKey, cancellationToken);
+                var hotels = await DiscoverHotelsAsync(anchor, profile, googleApiKey, cancellationToken);
                 sw.Stop();
-                return ("Hotels", list, sw.ElapsedMilliseconds);
-            }, cancellationToken));
-        }
-
-        // Task D: Restaurants (Conditional: only when food/dining interests requested)
-        if (needsRestaurants && !string.IsNullOrWhiteSpace(googleApiKey))
-        {
-            discoveryTasks.Add(Task.Run(async () =>
+                _metrics.SourceTimingsMs["Hotels"] = sw.ElapsedMilliseconds;
+                rawCandidates.AddRange(hotels);
+            }
+            catch (Exception ex)
             {
-                var sw = Stopwatch.StartNew();
-                var list = await DiscoverRestaurantsAsync(anchor, profile, googleApiKey, cancellationToken);
-                sw.Stop();
-                return ("Restaurants", list, sw.ElapsedMilliseconds);
-            }, cancellationToken));
+                _logger.LogWarning(ex, "Google hotel discovery failed for {Destination}", anchor.DestinationName);
+            }
         }
 
-        // Task E: Geoapify (Optional: if key configured on server)
-        if (!string.IsNullOrWhiteSpace(geoapifyKey))
-        {
-            discoveryTasks.Add(Task.Run(async () =>
-            {
-                var sw = Stopwatch.StartNew();
-                var list = await SearchGeoapifyPlacesAsync(anchor, geoapifyKey, cancellationToken);
-                sw.Stop();
-                return ("Geoapify", list, sw.ElapsedMilliseconds);
-            }, cancellationToken));
-        }
-
-        // Task F: Must-Visit Places Verification (if user specified specific bucket-list attractions)
+        // 4. Must-Visit Places Verification if user specified specific bucket-list attractions
         if (profile.MustVisitPlaces != null && profile.MustVisitPlaces.Count > 0 && !string.IsNullOrWhiteSpace(googleApiKey))
         {
-            discoveryTasks.Add(Task.Run(async () =>
+            try
             {
                 var sw = Stopwatch.StartNew();
-                var list = await DiscoverMustVisitPlacesAsync(anchor, profile.MustVisitPlaces, googleApiKey, cancellationToken);
+                var mustVisits = await DiscoverMustVisitPlacesAsync(anchor, profile.MustVisitPlaces, googleApiKey, cancellationToken);
                 sw.Stop();
-                return ("MustVisitPlaces", list, sw.ElapsedMilliseconds);
-            }, cancellationToken));
+                _metrics.SourceTimingsMs["MustVisitPlaces"] = sw.ElapsedMilliseconds;
+                rawCandidates.AddRange(mustVisits);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Must-visit discovery failed for {Destination}", anchor.DestinationName);
+            }
         }
 
-        // Await all independent discovery sources concurrently
-        var completedResults = await Task.WhenAll(discoveryTasks);
-
-        foreach (var res in completedResults)
+        // 5. EXPLICIT FALLBACKS: Only if Google Places returned 0 places or key missing, fall back to Curated / Wikipedia / Geoapify
+        if (rawCandidates.Count(c => !string.Equals(c.Category, "Hotel", StringComparison.OrdinalIgnoreCase)) == 0)
         {
-            _metrics.SourceTimingsMs[res.Source] = res.ElapsedMs;
-            rawCandidates.AddRange(res.Places);
+            _logger.LogInformation("Google Places yielded 0 places for {Destination}; activating fallback providers (Curated, Wikipedia, Geoapify)", anchor.DestinationName);
+
+            var seedPlaces = GetCuratedSeedPlaces(anchor.DestinationName);
+            if (seedPlaces.Count > 0)
+            {
+                rawCandidates.AddRange(seedPlaces);
+            }
+
+            try
+            {
+                var wikiSw = Stopwatch.StartNew();
+                var wikiList = await SearchWikipediaGeoPlacesAsync(anchor, cancellationToken);
+                wikiSw.Stop();
+                _metrics.SourceTimingsMs["WikipediaGeoSearch"] = wikiSw.ElapsedMilliseconds;
+                rawCandidates.AddRange(wikiList);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Fallback Wikipedia GeoSearch failed for {Destination}", anchor.DestinationName);
+            }
+
+            if (!string.IsNullOrWhiteSpace(geoapifyKey))
+            {
+                try
+                {
+                    var geoSw = Stopwatch.StartNew();
+                    var geoList = await SearchGeoapifyPlacesAsync(anchor, geoapifyKey, cancellationToken);
+                    geoSw.Stop();
+                    _metrics.SourceTimingsMs["Geoapify"] = geoSw.ElapsedMilliseconds;
+                    rawCandidates.AddRange(geoList);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Fallback Geoapify search failed for {Destination}", anchor.DestinationName);
+                }
+            }
         }
 
         // 4. Merge, Spatial Filter & Deduplicate
@@ -255,16 +286,377 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
         // 4. Haversine Spatial Filter, Deduplication & Layered Photo Fallback
         var verified = DeduplicateAndFilterExplorePlaces(rawPool, anchor);
 
-        // 5. Category Diversity Balancing (targeting 50-64 places)
-        var balanced = BalanceCategoryPool(verified, targetCount: 64);
+        // 5. Category Diversity Balancing (targeting up to 100-120 places)
+        var balanced = BalanceCategoryPool(verified, targetCount: 120);
 
-        _logger.LogInformation("Explore discovery for {Destination}: {RawCount} raw -> {VerifiedCount} verified -> {FinalCount} balanced places (target 50-64)",
+        _logger.LogInformation("Explore discovery for {Destination}: {RawCount} raw -> {VerifiedCount} verified -> {FinalCount} balanced places (target 100-120)",
             rawName, rawPool.Count, verified.Count, balanced.Count);
 
         // 6. Cache the balanced pool for 24 hours
         _cache?.Set(cacheKey, balanced, TimeSpan.FromHours(24));
 
         return FilterExplorePlacesByCategory(balanced, category);
+    }
+
+    public async Task<string?> GetGooglePlacePhotoUriAsync(
+        string photoName,
+        int maxHeight = 600,
+        int maxWidth = 800,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(photoName) || !photoName.StartsWith("places/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var cacheKey = $"gphoto_uri:{photoName}:{maxHeight}x{maxWidth}";
+        if (_cache != null && _cache.TryGetValue<string>(cacheKey, out var cachedUri) && !string.IsNullOrWhiteSpace(cachedUri))
+        {
+            return cachedUri;
+        }
+
+        var apiKey = _configuration["GOOGLE_PLACES_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY")
+            ?? _configuration["Google:PlacesApiKey"]
+            ?? _configuration["EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("EXPO_PUBLIC_GOOGLE_MAPS_API_KEY");
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return null;
+        }
+
+        try
+        {
+            var requestUrl = $"https://places.googleapis.com/v1/{photoName}/media?maxHeightPx={maxHeight}&maxWidthPx={maxWidth}&skipHttpRedirect=true";
+            using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
+            request.Headers.Add("X-Goog-Api-Key", apiKey);
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Google Photo media request failed with HTTP {StatusCode} for {Name}", response.StatusCode, photoName);
+                return null;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("photoUri", out var photoUriElem) && photoUriElem.GetString() is { Length: > 0 } photoUri)
+            {
+                _cache?.Set(cacheKey, photoUri, TimeSpan.FromHours(24));
+                return photoUri;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Exception resolving Google Place photo for {Name}", photoName);
+        }
+
+        return null;
+    }
+
+    public async Task<List<DestinationAutocompleteResultDto>> AutocompleteDestinationsAsync(
+        string input,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<DestinationAutocompleteResultDto>();
+        if (string.IsNullOrWhiteSpace(input) || input.Trim().Length < 2)
+        {
+            return results;
+        }
+
+        var trimmedInput = input.Trim();
+        var cacheKey = $"dest_autocomplete:{trimmedInput.ToLowerInvariant()}";
+        if (_cache != null && _cache.TryGetValue<List<DestinationAutocompleteResultDto>>(cacheKey, out var cachedResults) && cachedResults != null)
+        {
+            return cachedResults;
+        }
+
+        var googleApiKey = _configuration["GOOGLE_PLACES_API_KEY"] ??
+                           Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY") ??
+                           _configuration["Google:PlacesApiKey"] ??
+                           _configuration["GooglePlaces:ApiKey"] ??
+                           _configuration["EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"];
+
+        // 1. PRIMARY: Google Places API (New) Autocomplete
+        if (!string.IsNullOrWhiteSpace(googleApiKey))
+        {
+            try
+            {
+                var requestUrl = "https://places.googleapis.com/v1/places:autocomplete";
+                var requestPayload = new
+                {
+                    input = trimmedInput,
+                    includedPrimaryTypes = new[] { "locality", "administrative_area_level_1", "country", "postal_town" }
+                };
+
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Add("X-Goog-Api-Key", googleApiKey);
+                request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
+
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                    using var doc = JsonDocument.Parse(json);
+
+                    if (doc.RootElement.TryGetProperty("suggestions", out var suggestions) && suggestions.ValueKind == JsonValueKind.Array)
+                    {
+                        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var s in suggestions.EnumerateArray())
+                        {
+                            if (!s.TryGetProperty("placePrediction", out var pred)) continue;
+
+                            var placeId = pred.TryGetProperty("placeId", out var pid) ? pid.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
+
+                            var city = string.Empty;
+                            var country = string.Empty;
+
+                            if (pred.TryGetProperty("structuredFormat", out var sf))
+                            {
+                                if (sf.TryGetProperty("mainText", out var mt) && mt.TryGetProperty("text", out var mtText))
+                                    city = mtText.GetString() ?? string.Empty;
+                                if (sf.TryGetProperty("secondaryText", out var st) && st.TryGetProperty("text", out var stText))
+                                    country = stText.GetString() ?? string.Empty;
+                            }
+
+                            var formatted = pred.TryGetProperty("text", out var t) && t.TryGetProperty("text", out var fText)
+                                ? fText.GetString() ?? $"{city}, {country}".Trim(',', ' ')
+                                : $"{city}, {country}".Trim(',', ' ');
+
+                            if (string.IsNullOrWhiteSpace(city))
+                            {
+                                city = formatted.Split(',').FirstOrDefault()?.Trim() ?? formatted;
+                            }
+
+                            if (seen.Add(formatted))
+                            {
+                                results.Add(new DestinationAutocompleteResultDto(
+                                    Id: placeId,
+                                    City: city,
+                                    Country: country,
+                                    Formatted: formatted
+                                ));
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    _logger.LogWarning("Google Places destination autocomplete HTTP {StatusCode} for {Input}", response.StatusCode, trimmedInput);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Google Places destination autocomplete failed for {Input}", trimmedInput);
+            }
+        }
+
+        // 2. EXPLICIT FALLBACK: Geoapify autocomplete if Google Places failed or returned 0 results
+        if (results.Count == 0)
+        {
+            var geoapifyKey = _configuration["Geoapify:ApiKey"] ??
+                              Environment.GetEnvironmentVariable("Geoapify__ApiKey") ??
+                              _configuration["GEOAPIFY_API_KEY"];
+
+            if (!string.IsNullOrWhiteSpace(geoapifyKey))
+            {
+                try
+                {
+                    var geoUrl = $"https://api.geoapify.com/v1/geocode/autocomplete?text={Uri.EscapeDataString(trimmedInput)}&type=city&format=json&apiKey={geoapifyKey}";
+                    using var geoResp = await _httpClient.GetAsync(geoUrl, cancellationToken);
+                    if (geoResp.IsSuccessStatusCode)
+                    {
+                        var geoJson = await geoResp.Content.ReadAsStringAsync(cancellationToken);
+                        using var geoDoc = JsonDocument.Parse(geoJson);
+                        if (geoDoc.RootElement.TryGetProperty("results", out var resArray) && resArray.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var item in resArray.EnumerateArray())
+                            {
+                                var city = item.TryGetProperty("city", out var c) ? c.GetString() : null;
+                                var country = item.TryGetProperty("country", out var co) ? co.GetString() : null;
+                                var formatted = item.TryGetProperty("formatted", out var f) ? f.GetString() : null;
+                                var placeId = item.TryGetProperty("place_id", out var pid) ? pid.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
+
+                                double? lat = item.TryGetProperty("lat", out var latElem) && latElem.TryGetDouble(out var latVal) ? latVal : null;
+                                double? lon = item.TryGetProperty("lon", out var lonElem) && lonElem.TryGetDouble(out var lonVal) ? lonVal : null;
+
+                                city ??= formatted?.Split(',').FirstOrDefault()?.Trim() ?? trimmedInput;
+                                formatted ??= $"{city}, {country}".Trim(',', ' ');
+
+                                results.Add(new DestinationAutocompleteResultDto(
+                                    Id: placeId,
+                                    City: city,
+                                    Country: country ?? string.Empty,
+                                    Formatted: formatted,
+                                    Latitude: lat,
+                                    Longitude: lon
+                                ));
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Fallback Geoapify destination autocomplete failed for {Input}", trimmedInput);
+                }
+            }
+        }
+
+        if (results.Count > 0)
+        {
+            _cache?.Set(cacheKey, results, TimeSpan.FromHours(12));
+        }
+
+        return results;
+    }
+
+    public async Task<List<HotelSearchResultDto>> SearchHotelsAsync(
+        string query,
+        string? destination = null,
+        int count = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<HotelSearchResultDto>();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return results;
+        }
+
+        var trimmedQuery = query.Trim();
+        var trimmedDest = destination?.Trim();
+        var cacheKey = $"hotel_search:{trimmedQuery.ToLowerInvariant()}:{trimmedDest?.ToLowerInvariant()}:{count}";
+        if (_cache != null && _cache.TryGetValue<List<HotelSearchResultDto>>(cacheKey, out var cachedResults) && cachedResults != null)
+        {
+            return cachedResults;
+        }
+
+        var googleApiKey = _configuration["GOOGLE_PLACES_API_KEY"] ??
+                           Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY") ??
+                           _configuration["Google:PlacesApiKey"] ??
+                           _configuration["GooglePlaces:ApiKey"] ??
+                           _configuration["EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"];
+
+        // 1. PRIMARY: Google Places API (New) Text Search with lodging type
+        if (!string.IsNullOrWhiteSpace(googleApiKey))
+        {
+            try
+            {
+                var textQuery = !string.IsNullOrWhiteSpace(trimmedDest)
+                    ? $"{trimmedQuery} hotel in {trimmedDest}"
+                    : $"{trimmedQuery} hotel";
+
+                var requestUrl = "https://places.googleapis.com/v1/places:searchText";
+                var requestPayload = new
+                {
+                    textQuery = textQuery,
+                    includedType = "lodging",
+                    pageSize = Math.Clamp(count, 1, 20)
+                };
+
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Add("X-Goog-Api-Key", googleApiKey);
+                request.Headers.Add("X-Goog-FieldMask", "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.photos");
+                request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
+
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                    using var doc = JsonDocument.Parse(json);
+
+                    if (doc.RootElement.TryGetProperty("places", out var placesArray) && placesArray.ValueKind == JsonValueKind.Array)
+                    {
+                        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var p in placesArray.EnumerateArray())
+                        {
+                            var name = p.TryGetProperty("displayName", out var dn) && dn.TryGetProperty("text", out var t) ? t.GetString() : null;
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+
+                            var id = p.TryGetProperty("id", out var idElem) ? idElem.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
+                            var address = p.TryGetProperty("formattedAddress", out var addr) ? addr.GetString() ?? name : name;
+                            double? rating = p.TryGetProperty("rating", out var rat) && rat.TryGetDouble(out var rVal) ? rVal : null;
+                            int? userRatingCount = p.TryGetProperty("userRatingCount", out var urc) && urc.TryGetInt32(out var urcVal) ? urcVal : null;
+
+                            double? lat = null;
+                            double? lng = null;
+                            if (p.TryGetProperty("location", out var loc))
+                            {
+                                if (loc.TryGetProperty("latitude", out var latElem) && latElem.TryGetDouble(out var latVal)) lat = latVal;
+                                if (loc.TryGetProperty("longitude", out var lngElem) && lngElem.TryGetDouble(out var lngVal)) lng = lngVal;
+                            }
+
+                            string? imageUrl = null;
+                            if (p.TryGetProperty("photos", out var photosArray) && photosArray.ValueKind == JsonValueKind.Array)
+                            {
+                                var firstPhoto = photosArray.EnumerateArray().FirstOrDefault();
+                                if (firstPhoto.ValueKind != JsonValueKind.Undefined && firstPhoto.TryGetProperty("name", out var photoNameElem))
+                                {
+                                    var photoResName = photoNameElem.GetString();
+                                    if (!string.IsNullOrWhiteSpace(photoResName))
+                                    {
+                                        imageUrl = $"/api/trips/places/photo?name={Uri.EscapeDataString(photoResName)}&maxHeightPx=600";
+                                    }
+                                }
+                            }
+
+                            if (seen.Add(name))
+                            {
+                                results.Add(new HotelSearchResultDto(
+                                    Id: $"h_{id}",
+                                    Name: name,
+                                    Address: address,
+                                    City: trimmedDest,
+                                    Latitude: lat,
+                                    Longitude: lng,
+                                    Rating: rating,
+                                    UserRatingCount: userRatingCount,
+                                    ImageUrl: imageUrl
+                                ));
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    _logger.LogWarning("Google Places hotel search HTTP {StatusCode} for {Query} in {Destination}", response.StatusCode, trimmedQuery, trimmedDest);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Google Places hotel search failed for {Query} in {Destination}", trimmedQuery, trimmedDest);
+            }
+        }
+
+        // 2. EXPLICIT FALLBACK: Curated seed hotels if Google Places returned 0 results
+        if (results.Count == 0 && !string.IsNullOrWhiteSpace(trimmedDest))
+        {
+            var curatedHotels = CuratedSeedDiscoveryProvider.GetCuratedSeedHotels(trimmedDest);
+            foreach (var h in curatedHotels)
+            {
+                if (string.IsNullOrWhiteSpace(trimmedQuery) || h.Name.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
+                {
+                    results.Add(new HotelSearchResultDto(
+                        Id: h.Id,
+                        Name: h.Name,
+                        Address: h.Address ?? h.Location,
+                        City: trimmedDest,
+                        Latitude: h.Latitude,
+                        Longitude: h.Longitude,
+                        Rating: h.Rating,
+                        ImageUrl: h.ImageUrl
+                    ));
+                    if (results.Count >= count) break;
+                }
+            }
+        }
+
+        if (results.Count > 0)
+        {
+            _cache?.Set(cacheKey, results, TimeSpan.FromHours(12));
+        }
+
+        return results;
     }
 
     public async Task<CandidatePlaceDto?> ResolveDestinationHotelAsync(
@@ -291,32 +683,25 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
 
         var anchor = await ResolveDestinationAnchorAsync(rawName, 3, cancellationToken);
 
-        // 1. Check curated seed hotels first (verified coordinates & authentic photos)
-        var curatedHotels = CuratedSeedDiscoveryProvider.GetCuratedSeedHotels(rawName);
-        foreach (var h in curatedHotels)
+        // 1. Google Places Hotels discovery as PRIMARY source
+        if (anchor != null)
         {
-            if (IsValidCandidateHotel(h, anchor))
-            {
-                if (seenIds.Add(h.Id) && seenNames.Add(h.Name.Trim()))
-                {
-                    results.Add(h);
-                }
-            }
-        }
-
-        // 2. Google Places Hotels discovery if needed and API key available
-        if (results.Count < count && anchor != null)
-        {
-            var googleApiKey = _configuration["Google:PlacesApiKey"] ??
+            var googleApiKey = _configuration["GOOGLE_PLACES_API_KEY"] ??
+                               Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY") ??
+                               _configuration["Google:PlacesApiKey"] ??
                                _configuration["GooglePlaces:ApiKey"] ??
-                               _configuration["GOOGLE_API_KEY"];
+                               _configuration["EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"];
 
             if (!string.IsNullOrWhiteSpace(googleApiKey))
             {
+                var normalizedBudget = string.Equals(budget, "Luxury", StringComparison.OrdinalIgnoreCase) ? "Luxury"
+                    : string.Equals(budget, "Budget", StringComparison.OrdinalIgnoreCase) ? "Budget"
+                    : "Comfortable";
+
                 var mockProfile = new AiModeTripProfileDto
                 {
                     Destination = rawName,
-                    Budget = budget ?? "Comfortable",
+                    Budget = normalizedBudget,
                     NumberOfDays = 3
                 };
                 try
@@ -337,6 +722,23 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Google hotel discovery failed for {Destination}", rawName);
+                }
+            }
+        }
+
+        // 2. EXPLICIT FALLBACK: If Google Places returned 0 hotels or key missing, fall back to curated seed hotels
+        if (results.Count == 0)
+        {
+            var curatedHotels = CuratedSeedDiscoveryProvider.GetCuratedSeedHotels(rawName, budget);
+            foreach (var h in curatedHotels)
+            {
+                if (IsValidCandidateHotel(h, anchor))
+                {
+                    if (seenIds.Add(h.Id) && seenNames.Add(h.Name.Trim()))
+                    {
+                        results.Add(h);
+                        if (results.Count >= count) break;
+                    }
                 }
             }
         }
@@ -398,13 +800,13 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
             {
                 "beaches" or "beach" => pCat.Contains("beach") || pCat.Contains("summer"),
                 "food" or "dining" or "culinary" => pCat.Contains("food") || pCat.Contains("culinary") || pCat.Contains("restaurant") || pCat.Contains("cafe"),
-                "activities" or "adventure" => pCat.Contains("adventure") || pCat.Contains("activit") || pCat.Contains("nature") || pCat.Contains("beach"),
-                "attractions" => pCat.Contains("attract") || pCat.Contains("culture") || pCat.Contains("religious") || pCat.Contains("heritage") || pCat.Contains("monument") || pCat.Contains("museum") || pCat.Contains("nature") || pCat.Contains("shopping") || pCat.Contains("nightlife"),
-                "culture" or "history" => pCat.Contains("culture") || pCat.Contains("histor") || pCat.Contains("heritage") || pCat.Contains("museum"),
+                "activities" or "adventure" => pCat.Contains("adventure") || pCat.Contains("activit"),
+                "attractions" => pCat.Contains("attract") || pCat.Contains("sight"),
+                "culture" or "history" => pCat.Contains("culture") || pCat.Contains("histor") || pCat.Contains("heritage") || pCat.Contains("museum") || pCat.Contains("palace") || pCat.Contains("fort"),
                 "religious" or "temples" => pCat.Contains("religio") || pCat.Contains("temple") || pCat.Contains("church") || pCat.Contains("mosque"),
-                "nature" => pCat.Contains("nature") || pCat.Contains("park") || pCat.Contains("waterfall") || pCat.Contains("lake") || pCat.Contains("wildlife"),
+                "nature" => pCat.Contains("nature") || pCat.Contains("park") || pCat.Contains("waterfall") || pCat.Contains("lake") || pCat.Contains("wildlife") || pCat.Contains("garden") || pCat.Contains("hill"),
                 "shopping" => pCat.Contains("shop") || pCat.Contains("bazaar") || pCat.Contains("market"),
-                "nightlife" => pCat.Contains("night") || pCat.Contains("club") || pCat.Contains("pub") || pCat.Contains("bar"),
+                "nightlife" => pCat.Contains("night") || pCat.Contains("club") || pCat.Contains("pub") || pCat.Contains("bar") || pCat.Contains("brewery") || pCat.Contains("lounge"),
                 _ => pCat.Contains(catLower)
             };
         }).ToList();
@@ -412,25 +814,48 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
 
     private static List<DiscoveredPlaceDto> BalanceCategoryPool(
         List<DiscoveredPlaceDto> verified,
-        int targetCount = 64)
+        int targetCount = 120)
     {
-        if (verified.Count <= targetCount)
+        if (verified == null || verified.Count == 0) return new List<DiscoveredPlaceDto>();
+
+        // 1. Safety cap on Food (max 22) so dining doesn't dominate POIs
+        const int MaxFoodPlaces = 22;
+        var foodPlaces = verified
+            .Where(p => p.Category.Equals("Food", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => string.Equals(p.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(p => (p.Rating ?? 0) * Math.Log10(Math.Max(10, p.UserRatingCount ?? 10)))
+            .ThenByDescending(p => p.Rating ?? 0)
+            .Take(MaxFoodPlaces)
+            .ToList();
+
+        var nonFoodPlaces = verified
+            .Where(p => !p.Category.Equals("Food", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var eligible = new List<DiscoveredPlaceDto>(nonFoodPlaces);
+        eligible.AddRange(foodPlaces);
+
+        // If eligible count is <= targetCount, return all eligible places sorted by Bayesian quality!
+        // Never fabricate or drop places artificially.
+        if (eligible.Count <= targetCount)
         {
-            // If destination genuinely has fewer places, return all verified places! Never fabricate.
-            return verified
-                .OrderByDescending(p => p.Rating.HasValue)
+            return eligible
+                .OrderByDescending(p => string.Equals(p.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(p => (p.Rating ?? 0) * Math.Log10(Math.Max(10, p.UserRatingCount ?? 10)))
                 .ThenByDescending(p => p.Rating ?? 0)
                 .ThenBy(p => p.DistanceKm ?? 999.0)
                 .ToList();
         }
 
-        // Group places by category
-        var groups = verified
+        // 2. If eligible count > targetCount:
+        // Guarantee top 5 places from each available category first to ensure categorical diversity
+        var groups = eligible
             .GroupBy(p => p.Category, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
                 g => new Queue<DiscoveredPlaceDto>(
-                    g.OrderByDescending(p => p.Rating.HasValue)
+                    g.OrderByDescending(p => string.Equals(p.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase))
+                     .ThenByDescending(p => (p.Rating ?? 0) * Math.Log10(Math.Max(10, p.UserRatingCount ?? 10)))
                      .ThenByDescending(p => p.Rating ?? 0)
                      .ThenBy(p => p.DistanceKm ?? 999.0)
                 ),
@@ -440,44 +865,37 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
         var result = new List<DiscoveredPlaceDto>();
         var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Round-robin selection across available categories to ensure rich diversity
-        bool anyAdded = true;
-        while (result.Count < targetCount && anyAdded)
+        // First pass: add up to 5 per category
+        const int SeedPerCategory = 5;
+        foreach (var kvp in groups)
         {
-            anyAdded = false;
-            foreach (var kvp in groups)
+            int addedForCat = 0;
+            while (kvp.Value.Count > 0 && addedForCat < SeedPerCategory && result.Count < targetCount)
             {
-                if (result.Count >= targetCount) break;
-
-                while (kvp.Value.Count > 0)
+                var candidate = kvp.Value.Dequeue();
+                var norm = NormalizePlaceName(candidate.Name);
+                if (seenNames.Add(norm))
                 {
-                    var candidate = kvp.Value.Dequeue();
-                    if (seenNames.Add(NormalizePlaceName(candidate.Name)))
-                    {
-                        result.Add(candidate);
-                        anyAdded = true;
-                        break;
-                    }
+                    result.Add(candidate);
+                    addedForCat++;
                 }
             }
         }
 
-        // If targetCount still not met, fill with any remaining places by quality
-        if (result.Count < targetCount)
-        {
-            var remaining = verified
-                .Where(p => !seenNames.Contains(NormalizePlaceName(p.Name)))
-                .OrderByDescending(p => p.Rating.HasValue)
-                .ThenByDescending(p => p.Rating ?? 0)
-                .ThenBy(p => p.DistanceKm ?? 999.0);
+        // Second pass: fill remaining slots up to targetCount by Bayesian quality score
+        var remaining = eligible
+            .Where(p => !seenNames.Contains(NormalizePlaceName(p.Name)))
+            .OrderByDescending(p => string.Equals(p.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(p => (p.Rating ?? 0) * Math.Log10(Math.Max(10, p.UserRatingCount ?? 10)))
+            .ThenByDescending(p => p.Rating ?? 0)
+            .ThenBy(p => p.DistanceKm ?? 999.0);
 
-            foreach (var rem in remaining)
+        foreach (var rem in remaining)
+        {
+            if (result.Count >= targetCount) break;
+            if (seenNames.Add(NormalizePlaceName(rem.Name)))
             {
-                if (result.Count >= targetCount) break;
-                if (seenNames.Add(NormalizePlaceName(rem.Name)))
-                {
-                    result.Add(rem);
-                }
+                result.Add(rem);
             }
         }
 
@@ -501,8 +919,9 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 anchor.Latitude, anchor.Longitude,
                 p.Latitude.Value, p.Longitude.Value);
 
-            // Rejection rule: If beyond DayTripRadiusKm, STRICTLY reject
-            if (distKm > anchor.DayTripRadiusKm)
+            // Allow travel region up to 80 km or anchor.DayTripRadiusKm
+            var maxAllowedRadius = Math.Max(anchor.DayTripRadiusKm, 80.0);
+            if (distKm > maxAllowedRadius)
             {
                 continue;
             }
@@ -553,7 +972,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 ImageUrl = finalImageUrl,
                 ImageSource = finalImageSource,
                 DistanceKm = Math.Round(distKm, 1),
-                IsNearbyOrDayTrip = distKm > anchor.CoreRadiusKm,
+                IsNearbyOrDayTrip = distKm > 25.0,
                 SubLocation = subLoc
             };
 
@@ -566,25 +985,49 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
 
     private static DiscoveredPlaceDto MergeDiscoveredPlaces(DiscoveredPlaceDto existing, DiscoveredPlaceDto incoming)
     {
-        var rating = existing.Rating ?? incoming.Rating;
-        var imageUrl = !string.IsNullOrWhiteSpace(existing.ImageUrl) && existing.ImageSource != "fallback"
-            ? existing.ImageUrl
-            : (!string.IsNullOrWhiteSpace(incoming.ImageUrl) ? incoming.ImageUrl : existing.ImageUrl);
-        var imageSource = !string.IsNullOrWhiteSpace(existing.ImageUrl) && existing.ImageSource != "fallback"
-            ? existing.ImageSource
-            : (!string.IsNullOrWhiteSpace(incoming.ImageUrl) ? incoming.ImageSource : existing.ImageSource);
-        var desc = !string.IsNullOrWhiteSpace(existing.Description) && existing.Description.Length > 40
-            ? existing.Description
-            : (!string.IsNullOrWhiteSpace(incoming.Description) ? incoming.Description : existing.Description);
+        // GooglePlaces data is authoritative and should always take precedence
+        bool incomingIsGoogle = string.Equals(incoming.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase);
+        bool existingIsGoogle = string.Equals(existing.Source, "GooglePlaces", StringComparison.OrdinalIgnoreCase);
 
-        return existing with
+        DiscoveredPlaceDto primary = incomingIsGoogle && !existingIsGoogle ? incoming : existing;
+        DiscoveredPlaceDto secondary = incomingIsGoogle && !existingIsGoogle ? existing : incoming;
+
+        var rating = primary.Rating ?? secondary.Rating;
+        var userRatingCount = primary.UserRatingCount ?? secondary.UserRatingCount;
+
+        var imageUrl = !string.IsNullOrWhiteSpace(primary.ImageUrl) && primary.ImageSource != "fallback"
+            ? primary.ImageUrl
+            : (!string.IsNullOrWhiteSpace(secondary.ImageUrl) && secondary.ImageSource != "fallback"
+                ? secondary.ImageUrl
+                : primary.ImageUrl ?? secondary.ImageUrl);
+
+        var imageSource = !string.IsNullOrWhiteSpace(primary.ImageUrl) && primary.ImageSource != "fallback"
+            ? primary.ImageSource
+            : (!string.IsNullOrWhiteSpace(secondary.ImageUrl) && secondary.ImageSource != "fallback"
+                ? secondary.ImageSource
+                : primary.ImageSource ?? secondary.ImageSource);
+
+        var desc = !string.IsNullOrWhiteSpace(primary.Description) && primary.Description.Length > 20
+            ? primary.Description
+            : (!string.IsNullOrWhiteSpace(secondary.Description) ? secondary.Description : primary.Description);
+
+        return primary with
         {
             Rating = rating,
+            UserRatingCount = userRatingCount,
             ImageUrl = imageUrl,
             ImageSource = imageSource,
             Description = desc,
-            OpeningTime = existing.OpeningTime ?? incoming.OpeningTime,
-            ClosingTime = existing.ClosingTime ?? incoming.ClosingTime
+            OpeningTime = primary.OpeningTime ?? secondary.OpeningTime,
+            ClosingTime = primary.ClosingTime ?? secondary.ClosingTime,
+            Address = primary.Address ?? secondary.Address,
+            PrimaryType = primary.PrimaryType ?? secondary.PrimaryType,
+            Types = primary.Types ?? secondary.Types,
+            GoogleMapsUri = primary.GoogleMapsUri ?? secondary.GoogleMapsUri,
+            WebsiteUri = primary.WebsiteUri ?? secondary.WebsiteUri,
+            PriceLevel = primary.PriceLevel ?? secondary.PriceLevel,
+            PhotoUrls = primary.PhotoUrls ?? secondary.PhotoUrls,
+            WeekdayDescriptions = primary.WeekdayDescriptions ?? secondary.WeekdayDescriptions
         };
     }
 
@@ -893,91 +1336,168 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
         string apiKey,
         CancellationToken cancellationToken)
     {
-        var results = new List<CandidatePlaceDto>();
+        var distinctHotels = new Dictionary<string, CandidatePlaceDto>(StringComparer.OrdinalIgnoreCase);
 
-        try
+        var lodgingQueries = new[]
         {
-            var budgetKeyword = profile.Budget switch
-            {
-                "Luxury" => "luxury resort hotel",
-                "Premium" => "boutique hotel",
-                "Budget" => "budget friendly hotel",
-                _ => "hotels"
-            };
-            var query = $"{budgetKeyword} in {anchor.DestinationName}";
+            $"luxury hotels and resorts in {anchor.DestinationName}",
+            $"boutique hotels in {anchor.DestinationName}",
+            $"resorts and wellness retreats near {anchor.DestinationName}",
+            $"top rated hotels in {anchor.DestinationName}",
+            $"budget friendly hotels and hostels in {anchor.DestinationName}"
+        };
 
-            var requestUrl = "https://places.googleapis.com/v1/places:searchText";
-            var requestPayload = new
+        var requestUrl = "https://places.googleapis.com/v1/places:searchText";
+        var fieldMask = "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.photos,places.primaryType,places.googleMapsUri,places.priceLevel,places.editorialSummary";
+
+        using var semaphore = new SemaphoreSlim(3, 3);
+        var tasks = lodgingQueries.Select(async query =>
+        {
+            await semaphore.WaitAsync(cancellationToken);
+            try
             {
-                textQuery = query,
-                pageSize = 8,
-                languageCode = "en",
-                locationBias = new
+                var requestPayload = new
                 {
-                    circle = new
+                    textQuery = query,
+                    includedType = "lodging",
+                    pageSize = 15,
+                    languageCode = "en",
+                    locationBias = new
                     {
-                        center = new { latitude = anchor.Latitude, longitude = anchor.Longitude },
-                        radius = Math.Min(30000.0, anchor.CoreRadiusKm * 1000.0)
+                        circle = new
+                        {
+                            center = new { latitude = anchor.Latitude, longitude = anchor.Longitude },
+                            radius = Math.Min(50000.0, anchor.DayTripRadiusKm * 1000.0)
+                        }
+                    }
+                };
+
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Add("X-Goog-Api-Key", apiKey);
+                request.Headers.Add("X-Goog-FieldMask", fieldMask);
+                request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
+
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode) return new List<CandidatePlaceDto>();
+
+                var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = JsonDocument.Parse(json);
+
+                var queryHotels = new List<CandidatePlaceDto>();
+                if (doc.RootElement.TryGetProperty("places", out var placesArray) && placesArray.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in placesArray.EnumerateArray())
+                    {
+                        var name = p.TryGetProperty("displayName", out var dn) && dn.TryGetProperty("text", out var t) ? t.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+
+                        var id = p.TryGetProperty("id", out var idElem) ? idElem.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
+                        var address = p.TryGetProperty("formattedAddress", out var addr) ? addr.GetString() : null;
+                        double? rating = p.TryGetProperty("rating", out var rat) && rat.TryGetDouble(out var rVal) ? rVal : null;
+                        int? userRatingCount = p.TryGetProperty("userRatingCount", out var urc) && urc.TryGetInt32(out var uVal) ? uVal : null;
+
+                        double? lat = null;
+                        double? lng = null;
+                        if (p.TryGetProperty("location", out var loc))
+                        {
+                            if (loc.TryGetProperty("latitude", out var latElem) && latElem.TryGetDouble(out var latVal)) lat = latVal;
+                            if (loc.TryGetProperty("longitude", out var lngElem) && lngElem.TryGetDouble(out var lngVal)) lng = lngVal;
+                        }
+
+                        if (!lat.HasValue || !lng.HasValue) continue;
+
+                        var distKm = CalculateHaversine(anchor.Latitude, anchor.Longitude, lat.Value, lng.Value);
+                        if (distKm > Math.Max(anchor.DayTripRadiusKm, 60.0)) continue;
+
+                        string? imageUrl = null;
+                        var photoUrls = new List<string>();
+                        if (p.TryGetProperty("photos", out var photosArray) && photosArray.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var ph in photosArray.EnumerateArray())
+                            {
+                                if (ph.TryGetProperty("name", out var photoNameElem))
+                                {
+                                    var photoResName = photoNameElem.GetString();
+                                    if (!string.IsNullOrWhiteSpace(photoResName))
+                                    {
+                                        var pUrl = $"/api/trips/places/photo?name={Uri.EscapeDataString(photoResName)}&maxHeightPx=600";
+                                        photoUrls.Add(pUrl);
+                                        if (imageUrl == null) imageUrl = pUrl;
+                                    }
+                                }
+                            }
+                        }
+
+                        var summary = p.TryGetProperty("editorialSummary", out var es) && es.TryGetProperty("text", out var est) ? est.GetString() : null;
+                        var mapsUri = p.TryGetProperty("googleMapsUri", out var gmu) ? gmu.GetString() : null;
+                        var priceLevel = p.TryGetProperty("priceLevel", out var pl) ? pl.GetString() : null;
+
+                        var subLoc = CalculateAreaSector(lat.Value, lng.Value, address, null, anchor, distKm);
+
+                        queryHotels.Add(new CandidatePlaceDto
+                        {
+                            Id = $"h_{id}",
+                            Name = name,
+                            Category = "Hotel",
+                            Location = address ?? $"{name}, {anchor.DestinationName}",
+                            Address = address,
+                            Latitude = lat,
+                            Longitude = lng,
+                            Rating = rating ?? 4.2,
+                            UserRatingCount = userRatingCount,
+                            ImageUrl = imageUrl,
+                            PhotoUrls = photoUrls.Count > 0 ? photoUrls : null,
+                            Description = !string.IsNullOrWhiteSpace(summary) ? summary : $"{name} - verified accommodation in {anchor.DestinationName}",
+                            EstimatedVisitDurationMinutes = 60,
+                            Source = "GooglePlacesHotels",
+                            IsVerified = true,
+                            DistanceKm = Math.Round(distKm, 1),
+                            IsNearbyOrDayTrip = distKm > 25.0,
+                            SubLocation = subLoc,
+                            GoogleMapsUri = mapsUri,
+                            PriceLevel = priceLevel
+                        });
                     }
                 }
-            };
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
-            request.Headers.Add("X-Goog-Api-Key", apiKey);
-            request.Headers.Add("X-Goog-FieldMask", "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.primaryType");
-            request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return results;
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            using var doc = JsonDocument.Parse(json);
-
-            if (doc.RootElement.TryGetProperty("places", out var placesArray) && placesArray.ValueKind == JsonValueKind.Array)
+                return queryHotels;
+            }
+            catch (Exception ex)
             {
-                foreach (var p in placesArray.EnumerateArray())
+                _logger.LogWarning(ex, "Google Places hotel sub-query '{Query}' failed", query);
+                return new List<CandidatePlaceDto>();
+            }
+            finally
+            {
+                semaphore.Release();
+            }
+        });
+
+        var batchResults = await Task.WhenAll(tasks);
+        foreach (var list in batchResults)
+        {
+            foreach (var hotel in list)
+            {
+                if (!distinctHotels.ContainsKey(hotel.Id))
                 {
-                    var name = p.TryGetProperty("displayName", out var dn) && dn.TryGetProperty("text", out var t) ? t.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(name)) continue;
-
-                    var id = p.TryGetProperty("id", out var idElem) ? idElem.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
-                    var address = p.TryGetProperty("formattedAddress", out var addr) ? addr.GetString() : null;
-                    var rating = p.TryGetProperty("rating", out var rat) && rat.TryGetDouble(out var rVal) ? rVal : 4.3;
-
-                    double? lat = null;
-                    double? lng = null;
-                    if (p.TryGetProperty("location", out var loc))
+                    distinctHotels[hotel.Id] = hotel;
+                }
+                else
+                {
+                    var existing = distinctHotels[hotel.Id];
+                    if (string.IsNullOrWhiteSpace(existing.ImageUrl) && !string.IsNullOrWhiteSpace(hotel.ImageUrl))
                     {
-                        if (loc.TryGetProperty("latitude", out var latElem) && latElem.TryGetDouble(out var latVal)) lat = latVal;
-                        if (loc.TryGetProperty("longitude", out var lngElem) && lngElem.TryGetDouble(out var lngVal)) lng = lngVal;
+                        distinctHotels[hotel.Id] = hotel;
                     }
-
-                    if (!lat.HasValue || !lng.HasValue) continue;
-
-                    results.Add(new CandidatePlaceDto
-                    {
-                        Id = $"h_{id}",
-                        Name = name,
-                        Category = "Hotel",
-                        Location = address ?? $"{name}, {anchor.DestinationName}",
-                        Address = address,
-                        Latitude = lat,
-                        Longitude = lng,
-                        Rating = rating,
-                        Description = $"{profile.Budget ?? "Recommended"} accommodation in {anchor.DestinationName}",
-                        EstimatedVisitDurationMinutes = 60,
-                        Source = "GooglePlacesHotels",
-                        IsVerified = true
-                    });
                 }
             }
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Hotel discovery failed for {Destination}", anchor.DestinationName);
-        }
 
-        return results;
+        // Return up to 30 top hotels ranked by Bayesian quality score
+        return distinctHotels.Values
+            .OrderByDescending(h => h.Rating * Math.Log10(Math.Max(10, h.UserRatingCount ?? 10)))
+            .ThenByDescending(h => h.Rating)
+            .Take(30)
+            .ToList();
     }
 
     private async Task<List<CandidatePlaceDto>> DiscoverRestaurantsAsync(
@@ -1285,18 +1805,19 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 anchor.Latitude, anchor.Longitude,
                 place.Latitude.Value, place.Longitude.Value);
 
-            // Rejection rule: If beyond DayTripRadiusKm, STRICTLY reject
-            if (distKm > anchor.DayTripRadiusKm)
+            // Rejection rule: If beyond travel region (80km or DayTripRadiusKm), STRICTLY reject
+            var maxAllowed = Math.Max(anchor.DayTripRadiusKm, 80.0);
+            if (distKm > maxAllowed)
             {
                 rejectedCount++;
                 _logger.LogDebug("Rejected out-of-boundary candidate '{Name}' ({DistKm:F1} km from anchor {Destination}, max allowed {MaxKm} km)",
-                    place.Name, distKm, anchor.DestinationName, anchor.DayTripRadiusKm);
+                    place.Name, distKm, anchor.DestinationName, maxAllowed);
                 continue;
             }
 
             // Honest classification: Core vs Day-Trip
             place.DistanceKm = Math.Round(distKm, 1);
-            place.IsNearbyOrDayTrip = distKm > anchor.CoreRadiusKm;
+            place.IsNearbyOrDayTrip = distKm > 25.0;
 
             // Informative geographic area/sector planning context
             place.SubLocation = CalculateAreaSector(place, anchor, distKm);
@@ -1708,7 +2229,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
     /// STRICTLY used for spatial boundary filtering to exclude out-of-boundary places.
     /// Never presented as actual road travel time.
     /// </summary>
-    public double CalculateHaversineDistanceKm(double lat1, double lon1, double lat2, double lon2)
+    public static double CalculateHaversine(double lat1, double lon1, double lat2, double lon2)
     {
         const double EarthRadiusKm = 6371.0;
         var dLat = (lat2 - lat1) * (Math.PI / 180.0);
@@ -1721,6 +2242,9 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
         var c = 2.0 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1.0 - a));
         return EarthRadiusKm * c;
     }
+
+    public double CalculateHaversineDistanceKm(double lat1, double lon1, double lat2, double lon2)
+        => CalculateHaversine(lat1, lon1, lat2, lon2);
 
     /// <summary>
     /// Resolves the destination to an authoritative geographic anchor (lat, lon, region/state)
@@ -1764,7 +2288,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1590050752117-238cb0fb12b1?w=800",
                 CoreRadiusKm = 25.0,
-                DayTripRadiusKm = 60.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -1851,7 +2375,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800",
                 CoreRadiusKm = 30.0,
-                DayTripRadiusKm = 60.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -1869,7 +2393,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1477587458883-47145ed94245?w=800",
                 CoreRadiusKm = 25.0,
-                DayTripRadiusKm = 60.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -1887,7 +2411,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1582510003544-4d00b7f74220?w=800",
                 CoreRadiusKm = 25.0,
-                DayTripRadiusKm = 65.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -1905,7 +2429,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800",
                 CoreRadiusKm = 25.0,
-                DayTripRadiusKm = 60.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -1923,7 +2447,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
                 Country = "India",
                 ImageUrl = "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800",
                 CoreRadiusKm = 30.0,
-                DayTripRadiusKm = 65.0,
+                DayTripRadiusKm = 80.0,
                 DestinationType = "City",
                 Source = "CuratedAnchor"
             };
@@ -2067,11 +2591,11 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
             // Adapt DayTrip radius based on trip length
             if (numberOfDays >= 5)
             {
-                anchor.DayTripRadiusKm = Math.Max(anchor.DayTripRadiusKm, 65.0);
+                anchor.DayTripRadiusKm = Math.Max(anchor.DayTripRadiusKm, 80.0);
             }
             else if (numberOfDays <= 2)
             {
-                anchor.DayTripRadiusKm = anchor.CoreRadiusKm;
+                anchor.DayTripRadiusKm = Math.Max(anchor.DayTripRadiusKm, 65.0);
             }
 
             if (string.IsNullOrEmpty(anchor.ImageUrl))
@@ -2099,10 +2623,10 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
         return anchor;
     }
 
-    private static string CalculateAreaSector(CandidatePlaceDto place, DestinationAnchor anchor, double distKm)
+    public static string CalculateAreaSector(CandidatePlaceDto place, DestinationAnchor anchor, double distKm)
         => CalculateAreaSector(place.Latitude, place.Longitude, place.Address, place.Location, anchor, distKm);
 
-    private static string CalculateAreaSector(double? latitude, double? longitude, string? address, string? location, DestinationAnchor anchor, double distKm)
+    public static string CalculateAreaSector(double? latitude, double? longitude, string? address, string? location, DestinationAnchor anchor, double distKm)
     {
         string? cleanLocality = ExtractCleanLocality(address, location, anchor.DestinationName);
 
@@ -2146,7 +2670,7 @@ public class PlaceDiscoveryService : IPlaceDiscoveryService
             : $"{compassSector} (~{Math.Round(distKm, 0)}km)";
     }
 
-    private static string? ExtractCleanLocality(string? address, string? location, string destinationName)
+    public static string? ExtractCleanLocality(string? address, string? location, string destinationName)
     {
         var raw = !string.IsNullOrWhiteSpace(address) ? address : location;
         if (string.IsNullOrWhiteSpace(raw)) return null;

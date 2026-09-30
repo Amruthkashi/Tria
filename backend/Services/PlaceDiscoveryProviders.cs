@@ -39,101 +39,111 @@ public class CuratedSeedDiscoveryProvider : IPlaceDiscoveryProvider
         return Task.FromResult(result);
     }
 
-    public static List<CandidatePlaceDto> GetCuratedSeedHotels(string destination)
+    public static List<CandidatePlaceDto> GetCuratedSeedHotels(string destination, string? budget = null)
     {
         var dest = destination.ToLowerInvariant();
+        var allHotels = new List<(string Tier, CandidatePlaceDto Hotel)>();
 
         if (dest.Contains("goa"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-goa-1", Name = "Taj Exotica Resort & Spa Goa", Category = "Hotel", Location = "Calwaddo, Benaulim, Goa 403716", Latitude = 15.2497, Longitude = 73.9248, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Calwaddo, Benaulim, Goa 403716", Description = "Mediterranean-inspired 5-star beachfront luxury resort nestled along Benaulim Beach.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-goa-2", Name = "The Leela Goa", Category = "Hotel", Location = "Mobor, Cavelossim, Goa 403731", Latitude = 15.1585, Longitude = 73.9482, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Mobor, Cavelossim, Goa 403731", Description = "Luxury beach resort situated amidst 75 acres of landscaped gardens and freshwater lagoons.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-goa-3", Name = "W Goa", Category = "Hotel", Location = "Vagator Beach, Bardez, Goa 403509", Latitude = 15.6025, Longitude = 73.7389, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Vagator Beach, Bardez, Goa 403509", Description = "Vibrant cliffside 5-star luxury retreat overlooking the dramatic red cliffs of Vagator Beach.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true },
-                new() { Id = "h-goa-4", Name = "Grand Hyatt Goa", Category = "Hotel", Location = "PO Goa University, Bambolim, Goa 403206", Latitude = 15.4527, Longitude = 73.8569, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "PO Goa University, Bambolim, Goa 403206", Description = "Sprawling 17th-century Indo-Portuguese style palace overlooking Bambolim Bay.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }
-            };
+            // Budget
+            allHotels.Add(("Budget", new() { Id = "h-goa-b1", Name = "Zostel Goa (Morjim)", Category = "Hotel", Location = "Vithaldaswada, Morjim, Goa 403512", Latitude = 15.6342, Longitude = 73.7380, Rating = 4.6, EstimatedVisitDurationMinutes = 60, Address = "Vithaldaswada, Morjim, Goa 403512", Description = "Lively budget backpacker hostel with vibrant common areas close to Morjim Beach.", ImageUrl = "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800", IsVerified = true }));
+            allHotels.Add(("Budget", new() { Id = "h-goa-b2", Name = "The Hosteller Goa (Anjuna)", Category = "Hotel", Location = "Anjuna Flea Market Rd, Anjuna, Goa 403509", Latitude = 15.5802, Longitude = 73.7431, Rating = 4.4, EstimatedVisitDurationMinutes = 60, Address = "Anjuna Flea Market Rd, Anjuna, Goa 403509", Description = "Clean, affordable social stay minutes from Anjuna Beach and lively cafes.", ImageUrl = "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=800", IsVerified = true }));
+            // Comfort
+            allHotels.Add(("Comfort", new() { Id = "h-goa-c1", Name = "Fairfield by Marriott Goa Benaulim", Category = "Hotel", Location = "Benaulim Beach Rd, Benaulim, Goa 403716", Latitude = 15.2530, Longitude = 73.9312, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "Benaulim Beach Rd, Benaulim, Goa 403716", Description = "Comfortable contemporary hotel with resort amenities, pool, and buffet dining.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Comfort", new() { Id = "h-goa-c2", Name = "Lemon Tree Amarante Beach Resort", Category = "Hotel", Location = "Waddi, Candolim, Goa 403515", Latitude = 15.5168, Longitude = 73.7667, Rating = 4.4, EstimatedVisitDurationMinutes = 60, Address = "Waddi, Candolim, Goa 403515", Description = "Charming 4-star Portuguese-style resort in Candolim with peaceful courtyards.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
+            // Luxury
+            allHotels.Add(("Luxury", new() { Id = "h-goa-1", Name = "Taj Exotica Resort & Spa Goa", Category = "Hotel", Location = "Calwaddo, Benaulim, Goa 403716", Latitude = 15.2497, Longitude = 73.9248, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Calwaddo, Benaulim, Goa 403716", Description = "Mediterranean-inspired 5-star beachfront luxury resort nestled along Benaulim Beach.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-goa-2", Name = "The Leela Goa", Category = "Hotel", Location = "Mobor, Cavelossim, Goa 403731", Latitude = 15.1585, Longitude = 73.9482, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Mobor, Cavelossim, Goa 403731", Description = "Luxury beach resort situated amidst 75 acres of landscaped gardens and freshwater lagoons.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-goa-3", Name = "W Goa", Category = "Hotel", Location = "Vagator Beach, Bardez, Goa 403509", Latitude = 15.6025, Longitude = 73.7389, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Vagator Beach, Bardez, Goa 403509", Description = "Vibrant cliffside 5-star luxury retreat overlooking the dramatic red cliffs of Vagator Beach.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-goa-4", Name = "Grand Hyatt Goa", Category = "Hotel", Location = "PO Goa University, Bambolim, Goa 403206", Latitude = 15.4527, Longitude = 73.8569, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "PO Goa University, Bambolim, Goa 403206", Description = "Sprawling 17th-century Indo-Portuguese style palace overlooking Bambolim Bay.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("chennai") || dest.Contains("madras"))
+        else if (dest.Contains("chennai") || dest.Contains("madras"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-chn-1", Name = "Taj Coromandel", Category = "Hotel", Location = "Nungambakkam High Rd, Chennai 600034", Latitude = 13.0617, Longitude = 80.2452, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Nungambakkam High Rd, Chennai 600034", Description = "Iconic luxury hotel in central Chennai renowned for gracious South Indian hospitality.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-chn-2", Name = "The Leela Palace Chennai", Category = "Hotel", Location = "Adyar Seaface, MRC Nagar, Chennai 600028", Latitude = 13.0163, Longitude = 80.2778, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Adyar Seaface, MRC Nagar, Chennai 600028", Description = "Chennai's only modern palace hotel overlooking the Bay of Bengal.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-chn-3", Name = "ITC Grand Chola", Category = "Hotel", Location = "Guindy, Chennai 600032", Latitude = 13.0104, Longitude = 80.2206, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Guindy, Chennai 600032", Description = "Tribute to the Chola dynasty with majestic palatial architecture and world-class luxury.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }
-            };
+            // Budget
+            allHotels.Add(("Budget", new() { Id = "h-chn-b1", Name = "Hanu Reddy Residences", Category = "Hotel", Location = "Poes Garden, Chennai 600086", Latitude = 13.0442, Longitude = 80.2520, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "Poes Garden, Chennai 600086", Description = "Peaceful boutique budget residence set in tree-lined Poes Garden.", ImageUrl = "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800", IsVerified = true }));
+            allHotels.Add(("Budget", new() { Id = "h-chn-b2", Name = "Zostel Chennai", Category = "Hotel", Location = "Pondy Bazaar, T. Nagar, Chennai 600017", Latitude = 13.0418, Longitude = 80.2337, Rating = 4.4, EstimatedVisitDurationMinutes = 60, Address = "Pondy Bazaar, T. Nagar, Chennai 600017", Description = "Central budget stay right in the heart of bustling shopping district.", ImageUrl = "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=800", IsVerified = true }));
+            // Comfort
+            allHotels.Add(("Comfort", new() { Id = "h-chn-c1", Name = "Courtyard by Marriott Chennai", Category = "Hotel", Location = "564 Anna Salai, Teynampet, Chennai 600018", Latitude = 13.0375, Longitude = 80.2458, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "564 Anna Salai, Teynampet, Chennai 600018", Description = "Reliable 4-star comfort hotel on Anna Salai with spacious rooms and buffet breakfast.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Comfort", new() { Id = "h-chn-c2", Name = "Aloft Chennai OMR - IT Expressway", Category = "Hotel", Location = "Sholinganallur, Chennai 600119", Latitude = 12.9010, Longitude = 80.2279, Rating = 4.4, EstimatedVisitDurationMinutes = 60, Address = "Sholinganallur, Chennai 600119", Description = "Trendy hotel featuring modern design, pool, and international dining options.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
+            // Luxury
+            allHotels.Add(("Luxury", new() { Id = "h-chn-1", Name = "Taj Coromandel", Category = "Hotel", Location = "Nungambakkam High Rd, Chennai 600034", Latitude = 13.0617, Longitude = 80.2452, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Nungambakkam High Rd, Chennai 600034", Description = "Iconic luxury hotel in central Chennai renowned for gracious South Indian hospitality.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-chn-2", Name = "The Leela Palace Chennai", Category = "Hotel", Location = "Adyar Seaface, MRC Nagar, Chennai 600028", Latitude = 13.0163, Longitude = 80.2778, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Adyar Seaface, MRC Nagar, Chennai 600028", Description = "Chennai's only modern palace hotel overlooking the Bay of Bengal.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-chn-3", Name = "ITC Grand Chola", Category = "Hotel", Location = "Guindy, Chennai 600032", Latitude = 13.0104, Longitude = 80.2206, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Guindy, Chennai 600032", Description = "Tribute to the Chola dynasty with majestic palatial architecture and world-class luxury.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("paris"))
+        else if (dest.Contains("bengaluru") || dest.Contains("bangalore"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-par-1", Name = "Hôtel Plaza Athénée", Category = "Hotel", Location = "25 Avenue Montaigne, 75008 Paris", Latitude = 48.8661, Longitude = 2.3045, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "25 Avenue Montaigne, 75008 Paris", Description = "Haute couture palace hotel situated on prestigious Avenue Montaigne.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-par-2", Name = "Le Bristol Paris", Category = "Hotel", Location = "112 Rue du Faubourg Saint-Honoré, 75008 Paris", Latitude = 48.8718, Longitude = 2.3144, Rating = 4.9, EstimatedVisitDurationMinutes = 60, Address = "112 Rue du Faubourg Saint-Honoré, 75008 Paris", Description = "Distinguished French luxury hotel in the heart of Paris' fashion and arts district.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-par-3", Name = "Pullman Paris Tour Eiffel", Category = "Hotel", Location = "18 Avenue de Suffren, 75015 Paris", Latitude = 48.8553, Longitude = 2.2932, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "18 Avenue de Suffren, 75015 Paris", Description = "Contemporary 4-star hotel located right at the foot of the Eiffel Tower.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }
-            };
+            // Budget
+            allHotels.Add(("Budget", new() { Id = "h-blr-b1", Name = "Bloomrooms @ City Centre", Category = "Hotel", Location = "Richmond Rd, Bengaluru 560025", Latitude = 12.9642, Longitude = 77.6045, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "Richmond Rd, Bengaluru 560025", Description = "Cheerful, spotless budget hotel with contemporary minimalist design in central Bangalore.", ImageUrl = "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800", IsVerified = true }));
+            allHotels.Add(("Budget", new() { Id = "h-blr-b2", Name = "Zostel Bangalore", Category = "Hotel", Location = "Indiranagar, Bengaluru 560038", Latitude = 12.9784, Longitude = 77.6408, Rating = 4.4, EstimatedVisitDurationMinutes = 60, Address = "Indiranagar, Bengaluru 560038", Description = "Vibrant backpacker hub located in the heart of Indiranagar's cafes and craft breweries.", ImageUrl = "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=800", IsVerified = true }));
+            // Comfort
+            allHotels.Add(("Comfort", new() { Id = "h-blr-c1", Name = "Lemon Tree Premier, Ulsoor Lake", Category = "Hotel", Location = "Kensington Rd, Ulsoor, Bengaluru 560042", Latitude = 12.9834, Longitude = 77.6201, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "Kensington Rd, Ulsoor, Bengaluru 560042", Description = "Scenic comfort hotel overlooking Ulsoor Lake with rooftop pool and Pan-Asian bistro.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Comfort", new() { Id = "h-blr-c2", Name = "Courtyard by Marriott Bengaluru Hebbal", Category = "Hotel", Location = "Outer Ring Rd, Hebbal, Bengaluru 560092", Latitude = 13.0425, Longitude = 77.5920, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "Outer Ring Rd, Hebbal, Bengaluru 560092", Description = "Modern 4-star comfort hotel featuring rooftop dining, pool, and prime connectivity.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
+            // Luxury
+            allHotels.Add(("Luxury", new() { Id = "h-blr-1", Name = "The Leela Palace Bengaluru", Category = "Hotel", Location = "HAL Old Airport Rd, Bengaluru 560008", Latitude = 12.9606, Longitude = 77.6484, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "HAL Old Airport Rd, Bengaluru 560008", Description = "Majestic palace hotel inspired by the architectural grandeur of the Royal Mysore Palace.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-blr-2", Name = "ITC Gardenia", Category = "Hotel", Location = "1 Residency Rd, Bengaluru 560025", Latitude = 12.9678, Longitude = 77.5966, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "1 Residency Rd, Bengaluru 560025", Description = "Luxury 5-star eco-responsible hotel located in Bengaluru's central commercial district.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-blr-3", Name = "The Ritz-Carlton Bangalore", Category = "Hotel", Location = "99 Residency Rd, Bengaluru 560025", Latitude = 12.9712, Longitude = 77.6015, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "99 Residency Rd, Bengaluru 560025", Description = "Sophisticated luxury hotel featuring opulent contemporary design and fine dining venues.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-blr-4", Name = "Taj West End", Category = "Hotel", Location = "Race Course Rd, Bengaluru 560001", Latitude = 12.9866, Longitude = 77.5855, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Race Course Rd, Bengaluru 560001", Description = "Heritage luxury retreat spread across 20 acres of lush gardens with colonial charm.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("tokyo"))
+        else if (dest.Contains("paris"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-tyo-1", Name = "The Ritz-Carlton Tokyo", Category = "Hotel", Location = "Tokyo Midtown 9-7-1 Akasaka, Minato-ku, Tokyo", Latitude = 35.6661, Longitude = 139.7303, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Tokyo Midtown 9-7-1 Akasaka, Minato-ku, Tokyo", Description = "Luxury 5-star hotel occupying the top nine floors of Tokyo Midtown tower.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-tyo-2", Name = "Park Hyatt Tokyo", Category = "Hotel", Location = "3-7-1-2 Nishi-Shinjuku, Shinjuku-ku, Tokyo", Latitude = 35.6859, Longitude = 139.6917, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "3-7-1-2 Nishi-Shinjuku, Shinjuku-ku, Tokyo", Description = "Iconic Shinjuku high-rise hotel offering sweeping skyline views of Mount Fuji.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-par-1", Name = "Hôtel Plaza Athénée", Category = "Hotel", Location = "25 Avenue Montaigne, 75008 Paris", Latitude = 48.8661, Longitude = 2.3045, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "25 Avenue Montaigne, 75008 Paris", Description = "Haute couture palace hotel situated on prestigious Avenue Montaigne.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-par-2", Name = "Le Bristol Paris", Category = "Hotel", Location = "112 Rue du Faubourg Saint-Honoré, 75008 Paris", Latitude = 48.8718, Longitude = 2.3144, Rating = 4.9, EstimatedVisitDurationMinutes = 60, Address = "112 Rue du Faubourg Saint-Honoré, 75008 Paris", Description = "Distinguished French luxury hotel in the heart of Paris' fashion and arts district.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Comfort", new() { Id = "h-par-3", Name = "Pullman Paris Tour Eiffel", Category = "Hotel", Location = "18 Avenue de Suffren, 75015 Paris", Latitude = 48.8553, Longitude = 2.2932, Rating = 4.5, EstimatedVisitDurationMinutes = 60, Address = "18 Avenue de Suffren, 75015 Paris", Description = "Contemporary 4-star hotel located right at the foot of the Eiffel Tower.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("bali"))
+        else if (dest.Contains("tokyo"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-dps-1", Name = "AYANA Resort Bali", Category = "Hotel", Location = "Jimbaran, South Kuta, Badung, Bali", Latitude = -8.7844, Longitude = 115.1437, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Jimbaran, South Kuta, Badung, Bali", Description = "World-class clifftop resort overlooking Jimbaran Bay with ocean-facing pools.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true },
-                new() { Id = "h-dps-2", Name = "Four Seasons Resort Bali at Sayan", Category = "Hotel", Location = "Sayan, Ubud, Gianyar, Bali", Latitude = -8.5028, Longitude = 115.2458, Rating = 4.9, EstimatedVisitDurationMinutes = 60, Address = "Sayan, Ubud, Gianyar, Bali", Description = "Riverside sanctuary nestled within the lush Ayung River valley in Ubud.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-tyo-1", Name = "The Ritz-Carlton Tokyo", Category = "Hotel", Location = "Tokyo Midtown 9-7-1 Akasaka, Minato-ku, Tokyo", Latitude = 35.6661, Longitude = 139.7303, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Tokyo Midtown 9-7-1 Akasaka, Minato-ku, Tokyo", Description = "Luxury 5-star hotel occupying the top nine floors of Tokyo Midtown tower.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-tyo-2", Name = "Park Hyatt Tokyo", Category = "Hotel", Location = "3-7-1-2 Nishi-Shinjuku, Shinjuku-ku, Tokyo", Latitude = 35.6859, Longitude = 139.6917, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "3-7-1-2 Nishi-Shinjuku, Shinjuku-ku, Tokyo", Description = "Iconic Shinjuku high-rise hotel offering sweeping skyline views of Mount Fuji.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("bengaluru") || dest.Contains("bangalore"))
+        else if (dest.Contains("bali"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-blr-1", Name = "The Leela Palace Bengaluru", Category = "Hotel", Location = "HAL Old Airport Rd, Bengaluru 560008", Latitude = 12.9606, Longitude = 77.6484, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "HAL Old Airport Rd, Bengaluru 560008", Description = "Majestic palace hotel inspired by the architectural grandeur of the Royal Mysore Palace.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-blr-2", Name = "ITC Gardenia", Category = "Hotel", Location = "1 Residency Rd, Bengaluru 560025", Latitude = 12.9678, Longitude = 77.5966, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "1 Residency Rd, Bengaluru 560025", Description = "Luxury 5-star eco-responsible hotel located in Bengaluru's central commercial district.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-blr-3", Name = "The Ritz-Carlton Bangalore", Category = "Hotel", Location = "99 Residency Rd, Bengaluru 560025", Latitude = 12.9712, Longitude = 77.6015, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "99 Residency Rd, Bengaluru 560025", Description = "Sophisticated luxury hotel featuring opulent contemporary design and fine dining venues.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true },
-                new() { Id = "h-blr-4", Name = "Taj West End", Category = "Hotel", Location = "Race Course Rd, Bengaluru 560001", Latitude = 12.9866, Longitude = 77.5855, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Race Course Rd, Bengaluru 560001", Description = "Heritage luxury retreat spread across 20 acres of lush gardens with colonial charm.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-dps-1", Name = "AYANA Resort Bali", Category = "Hotel", Location = "Jimbaran, South Kuta, Badung, Bali", Latitude = -8.7844, Longitude = 115.1437, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Jimbaran, South Kuta, Badung, Bali", Description = "World-class clifftop resort overlooking Jimbaran Bay with ocean-facing pools.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-dps-2", Name = "Four Seasons Resort Bali at Sayan", Category = "Hotel", Location = "Sayan, Ubud, Gianyar, Bali", Latitude = -8.5028, Longitude = 115.2458, Rating = 4.9, EstimatedVisitDurationMinutes = 60, Address = "Sayan, Ubud, Gianyar, Bali", Description = "Riverside sanctuary nestled within the lush Ayung River valley in Ubud.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("new york") || dest.Contains("nyc"))
+        else if (dest.Contains("new york") || dest.Contains("nyc"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-nyc-1", Name = "The Plaza Hotel", Category = "Hotel", Location = "768 5th Ave, New York, NY 10019", Latitude = 40.7645, Longitude = -73.9745, Rating = 4.6, EstimatedVisitDurationMinutes = 60, Address = "768 5th Ave, New York, NY 10019", Description = "Storied Beaux-Arts landmark hotel at the corner of Central Park South.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-nyc-2", Name = "The St. Regis New York", Category = "Hotel", Location = "Two E 55th St, New York, NY 10022", Latitude = 40.7615, Longitude = -73.9744, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Two E 55th St, New York, NY 10022", Description = "Historic Gilded Age luxury landmark in Manhattan renowned for bespoke hospitality.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-nyc-3", Name = "The Carlyle, A Rosewood Hotel", Category = "Hotel", Location = "35 E 76th St, New York, NY 10021", Latitude = 40.7745, Longitude = -73.9632, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "35 E 76th St, New York, NY 10021", Description = "Timeless Upper East Side luxury emblem celebrated for sophisticated dining and jazz.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-nyc-1", Name = "The Plaza Hotel", Category = "Hotel", Location = "768 5th Ave, New York, NY 10019", Latitude = 40.7645, Longitude = -73.9745, Rating = 4.6, EstimatedVisitDurationMinutes = 60, Address = "768 5th Ave, New York, NY 10019", Description = "Storied Beaux-Arts landmark hotel at the corner of Central Park South.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-nyc-2", Name = "The St. Regis New York", Category = "Hotel", Location = "Two E 55th St, New York, NY 10022", Latitude = 40.7615, Longitude = -73.9744, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Two E 55th St, New York, NY 10022", Description = "Historic Gilded Age luxury landmark in Manhattan renowned for bespoke hospitality.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-nyc-3", Name = "The Carlyle, A Rosewood Hotel", Category = "Hotel", Location = "35 E 76th St, New York, NY 10021", Latitude = 40.7745, Longitude = -73.9632, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "35 E 76th St, New York, NY 10021", Description = "Timeless Upper East Side luxury emblem celebrated for sophisticated dining and jazz.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("london"))
+        else if (dest.Contains("london"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-lon-1", Name = "The Savoy London", Category = "Hotel", Location = "Strand, London WC2R 0EZ", Latitude = 51.5103, Longitude = -0.1206, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Strand, London WC2R 0EZ", Description = "Historic luxury hotel overlooking the River Thames on the Strand.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-lon-2", Name = "The Ritz London", Category = "Hotel", Location = "150 Piccadilly, St. James's, London W1J 9BR", Latitude = 51.5071, Longitude = -0.1416, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "150 Piccadilly, London W1J 9BR", Description = "World-renowned neoclassical luxury hotel celebrated for grand dining and afternoon tea.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-lon-3", Name = "Claridge's", Category = "Hotel", Location = "Brook St, Mayfair, London W1K 4HR", Latitude = 51.5126, Longitude = -0.1485, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Brook St, Mayfair, London W1K 4HR", Description = "Art Deco icon in the heart of Mayfair renowned for timeless elegance and bespoke hospitality.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-lon-1", Name = "The Savoy London", Category = "Hotel", Location = "Strand, London WC2R 0EZ", Latitude = 51.5103, Longitude = -0.1206, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Strand, London WC2R 0EZ", Description = "Historic luxury hotel overlooking the River Thames on the Strand.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-lon-2", Name = "The Ritz London", Category = "Hotel", Location = "150 Piccadilly, St. James's, London W1J 9BR", Latitude = 51.5071, Longitude = -0.1416, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "150 Piccadilly, London W1J 9BR", Description = "World-renowned neoclassical luxury hotel celebrated for grand dining and afternoon tea.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-lon-3", Name = "Claridge's", Category = "Hotel", Location = "Brook St, Mayfair, London W1K 4HR", Latitude = 51.5126, Longitude = -0.1485, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Brook St, Mayfair, London W1K 4HR", Description = "Art Deco icon in the heart of Mayfair renowned for timeless elegance and bespoke hospitality.", ImageUrl = "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800", IsVerified = true }));
         }
-
-        if (dest.Contains("dubai"))
+        else if (dest.Contains("dubai"))
         {
-            return new List<CandidatePlaceDto>
-            {
-                new() { Id = "h-dxb-1", Name = "Burj Al Arab Jumeirah", Category = "Hotel", Location = "Umm Suqeim 3, Dubai", Latitude = 25.1412, Longitude = 55.1852, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Umm Suqeim 3, Dubai", Description = "Iconic sail-shaped 7-star luxury hotel on its own private island.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true },
-                new() { Id = "h-dxb-2", Name = "Atlantis, The Palm", Category = "Hotel", Location = "Crescent Rd, Palm Jumeirah, Dubai", Latitude = 25.1304, Longitude = 55.1171, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Crescent Rd, Palm Jumeirah, Dubai", Description = "Majestic ocean-themed luxury resort crowning the apex of the world-famous Palm Jumeirah.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true },
-                new() { Id = "h-dxb-3", Name = "Armani Hotel Dubai", Category = "Hotel", Location = "Burj Khalifa, Downtown Dubai", Latitude = 25.1972, Longitude = 55.2744, Rating = 4.6, EstimatedVisitDurationMinutes = 60, Address = "Burj Khalifa, Downtown Dubai", Description = "Exclusive luxury hotel designed by Giorgio Armani occupying lower concourses of Burj Khalifa.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }
-            };
+            allHotels.Add(("Luxury", new() { Id = "h-dxb-1", Name = "Burj Al Arab Jumeirah", Category = "Hotel", Location = "Umm Suqeim 3, Dubai", Latitude = 25.1412, Longitude = 55.1852, Rating = 4.8, EstimatedVisitDurationMinutes = 60, Address = "Umm Suqeim 3, Dubai", Description = "Iconic sail-shaped 7-star luxury hotel on its own private island.", ImageUrl = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-dxb-2", Name = "Atlantis, The Palm", Category = "Hotel", Location = "Crescent Rd, Palm Jumeirah, Dubai", Latitude = 25.1304, Longitude = 55.1171, Rating = 4.7, EstimatedVisitDurationMinutes = 60, Address = "Crescent Rd, Palm Jumeirah, Dubai", Description = "Majestic ocean-themed luxury resort crowning the apex of the world-famous Palm Jumeirah.", ImageUrl = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800", IsVerified = true }));
+            allHotels.Add(("Luxury", new() { Id = "h-dxb-3", Name = "Armani Hotel Dubai", Category = "Hotel", Location = "Burj Khalifa, Downtown Dubai", Latitude = 25.1972, Longitude = 55.2744, Rating = 4.6, EstimatedVisitDurationMinutes = 60, Address = "Burj Khalifa, Downtown Dubai", Description = "Exclusive luxury hotel designed by Giorgio Armani occupying lower concourses of Burj Khalifa.", ImageUrl = "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800", IsVerified = true }));
         }
 
-        return new List<CandidatePlaceDto>();
+        if (allHotels.Count == 0) return new List<CandidatePlaceDto>();
+
+        var requestedTier = "Comfort";
+        if (!string.IsNullOrWhiteSpace(budget))
+        {
+            if (budget.Contains("Budget", StringComparison.OrdinalIgnoreCase)) requestedTier = "Budget";
+            else if (budget.Contains("Lux", StringComparison.OrdinalIgnoreCase)) requestedTier = "Luxury";
+        }
+
+        int TierPriority(string tier)
+        {
+            if (tier.Equals(requestedTier, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (requestedTier == "Budget")
+                return tier.Equals("Comfort", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+            if (requestedTier == "Luxury")
+                return tier.Equals("Comfort", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+            return tier.Equals("Luxury", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+        }
+
+        return allHotels
+            .OrderBy(h => TierPriority(h.Tier))
+            .ThenByDescending(h => h.Hotel.Rating)
+            .Select(h => h.Hotel)
+            .ToList();
     }
 
     public static List<CandidatePlaceDto> GetCuratedSeedPlaces(string destination)
@@ -674,6 +684,58 @@ public class GooglePlacesDiscoveryProvider : IPlaceDiscoveryProvider
 
     public string ProviderName => "GooglePlaces";
 
+    private static readonly (string Category, string QueryPrefix)[] MultiCategoryQueries = new[]
+    {
+        // Nature (6 targeted queries)
+        ("Nature", "parks and botanical gardens in"),
+        ("Nature", "waterfalls near"),
+        ("Nature", "lakes and water bodies in"),
+        ("Nature", "scenic viewpoints and hills near"),
+        ("Nature", "trekking and hiking trails near"),
+        ("Nature", "nature reserves and wildlife sanctuaries near"),
+
+        // Attractions (4 targeted queries)
+        ("Attractions", "top tourist attractions in"),
+        ("Attractions", "famous sightseeing places in"),
+        ("Attractions", "best places to visit near"),
+        ("Attractions", "iconic landmarks and monuments in"),
+
+        // Beaches (2 targeted queries)
+        ("Beaches", "famous beaches in"),
+        ("Beaches", "scenic waterfronts and beach viewpoints near"),
+
+        // Culture (3 targeted queries)
+        ("Culture", "historical landmarks, palaces and forts in"),
+        ("Culture", "heritage sites and ancient monuments near"),
+        ("Culture", "top museums and art galleries in"),
+
+        // Religious (4 targeted queries)
+        ("Religious", "famous historic temples in"),
+        ("Religious", "prominent historic churches and cathedrals in"),
+        ("Religious", "historic mosques and spiritual shrines in"),
+        ("Religious", "pilgrimage and spiritual places near"),
+
+        // Food (3 targeted queries)
+        ("Food", "iconic and famous restaurants in"),
+        ("Food", "popular cafes and breakfast places in"),
+        ("Food", "famous street food places in"),
+
+        // Shopping (3 targeted queries)
+        ("Shopping", "famous shopping markets and traditional bazaars in"),
+        ("Shopping", "handicrafts, flea markets and artisan streets in"),
+        ("Shopping", "popular shopping malls and commercial centers in"),
+
+        // Nightlife (3 targeted queries)
+        ("Nightlife", "popular pubs, microbreweries and bars in"),
+        ("Nightlife", "nightclubs and live music lounges in"),
+        ("Nightlife", "rooftop lounges and evening entertainment in"),
+
+        // Activities (3 targeted queries)
+        ("Activities", "adventure sports and outdoor activities near"),
+        ("Activities", "amusement parks and theme parks in"),
+        ("Activities", "fun things to do and experiences in")
+    };
+
     public GooglePlacesDiscoveryProvider(HttpClient httpClient, IConfiguration configuration, ILogger logger)
     {
         _httpClient = httpClient;
@@ -685,92 +747,319 @@ public class GooglePlacesDiscoveryProvider : IPlaceDiscoveryProvider
         DestinationAnchor anchor,
         CancellationToken cancellationToken = default)
     {
-        var results = new List<DiscoveredPlaceDto>();
         var apiKey = _configuration["GOOGLE_PLACES_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY")
             ?? _configuration["Google:PlacesApiKey"]
             ?? _configuration["EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"]
-            ?? Environment.GetEnvironmentVariable("GOOGLE_PLACES_API_KEY")
             ?? Environment.GetEnvironmentVariable("EXPO_PUBLIC_GOOGLE_MAPS_API_KEY");
 
         // When API key is not present, returns empty list without error
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            return results;
+            return new List<DiscoveredPlaceDto>();
         }
 
-        try
+        var distinctPlaces = new Dictionary<string, DiscoveredPlaceDto>(StringComparer.OrdinalIgnoreCase);
+        var requestUrl = "https://places.googleapis.com/v1/places:searchText";
+        var fieldMask = "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.primaryType,places.types,places.photos,places.googleMapsUri,places.websiteUri,places.regularOpeningHours,places.priceLevel,places.editorialSummary";
+
+        using var semaphore = new SemaphoreSlim(6, 6);
+        var searchTasks = MultiCategoryQueries.Select(async spec =>
         {
-            var requestUrl = "https://places.googleapis.com/v1/places:searchText";
-            var requestPayload = new
+            await semaphore.WaitAsync(cancellationToken);
+            try
             {
-                textQuery = $"top attractions in {anchor.DestinationName}",
-                pageSize = 20,
-                languageCode = "en",
-                locationBias = new
+                var requestPayload = new
                 {
-                    circle = new
+                    textQuery = $"{spec.QueryPrefix} {anchor.DestinationName}",
+                    pageSize = 20,
+                    languageCode = "en",
+                    locationBias = new
                     {
-                        center = new { latitude = anchor.Latitude, longitude = anchor.Longitude },
-                        radius = Math.Min(50000.0, anchor.DayTripRadiusKm * 1000.0)
+                        circle = new
+                        {
+                            center = new { latitude = anchor.Latitude, longitude = anchor.Longitude },
+                            radius = Math.Min(50000.0, anchor.DayTripRadiusKm * 1000.0)
+                        }
+                    }
+                };
+
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Add("X-Goog-Api-Key", apiKey);
+                request.Headers.Add("X-Goog-FieldMask", fieldMask);
+                request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
+
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode) return new List<DiscoveredPlaceDto>();
+
+                var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = JsonDocument.Parse(json);
+
+                var queryPlaces = new List<DiscoveredPlaceDto>();
+                if (doc.RootElement.TryGetProperty("places", out var placesArray) && placesArray.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in placesArray.EnumerateArray())
+                    {
+                        var name = p.TryGetProperty("displayName", out var dn) && dn.TryGetProperty("text", out var t) ? t.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+
+                        var id = p.TryGetProperty("id", out var idElem) ? idElem.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(id)) continue;
+
+                        var address = p.TryGetProperty("formattedAddress", out var addr) ? addr.GetString() : null;
+                        double? rating = p.TryGetProperty("rating", out var rat) && rat.TryGetDouble(out var rVal) ? rVal : null;
+                        int? userRatingCount = p.TryGetProperty("userRatingCount", out var urc) && urc.TryGetInt32(out var uVal) ? uVal : null;
+                        var primaryType = p.TryGetProperty("primaryType", out var pt) ? pt.GetString() : null;
+
+                        var typesList = new List<string>();
+                        if (p.TryGetProperty("types", out var typesElem) && typesElem.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var te in typesElem.EnumerateArray())
+                            {
+                                var str = te.GetString();
+                                if (!string.IsNullOrWhiteSpace(str)) typesList.Add(str);
+                            }
+                        }
+
+                        double? lat = null;
+                        double? lng = null;
+                        if (p.TryGetProperty("location", out var loc))
+                        {
+                            if (loc.TryGetProperty("latitude", out var latElem) && latElem.TryGetDouble(out var latVal)) lat = latVal;
+                            if (loc.TryGetProperty("longitude", out var lngElem) && lngElem.TryGetDouble(out var lngVal)) lng = lngVal;
+                        }
+
+                        if (!lat.HasValue || !lng.HasValue) continue;
+
+                        double? distKm = null;
+                        bool isNearby = false;
+                        if (anchor.Latitude != 0 && anchor.Longitude != 0)
+                        {
+                            distKm = Math.Round(PlaceDiscoveryService.CalculateHaversine(anchor.Latitude, anchor.Longitude, lat.Value, lng.Value), 1);
+                            isNearby = distKm.Value > 25.0;
+                        }
+
+                        var category = MapGoogleCategory(spec.Category, primaryType, typesList, name);
+
+                        var mapsUri = p.TryGetProperty("googleMapsUri", out var gmu) ? gmu.GetString() : null;
+                        var websiteUri = p.TryGetProperty("websiteUri", out var wu) ? wu.GetString() : null;
+                        var priceLevel = p.TryGetProperty("priceLevel", out var pl) ? pl.GetString() : null;
+                        var description = p.TryGetProperty("editorialSummary", out var es) && es.TryGetProperty("text", out var est) ? est.GetString() : null;
+
+                        string? imageUrl = null;
+                        string? imageSource = null;
+                        var photoUrls = new List<string>();
+                        if (p.TryGetProperty("photos", out var photosElem) && photosElem.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var ph in photosElem.EnumerateArray())
+                            {
+                                if (ph.TryGetProperty("name", out var phName) && phName.GetString() is { Length: > 0 } photoResource)
+                                {
+                                    var proxyUrl = $"/api/trips/places/photo?name={Uri.EscapeDataString(photoResource)}";
+                                    photoUrls.Add(proxyUrl);
+                                    if (imageUrl == null)
+                                    {
+                                        imageUrl = proxyUrl;
+                                        imageSource = "google";
+                                    }
+                                }
+                            }
+                        }
+
+                        string? openTime = null;
+                        string? closeTime = null;
+                        var weekdayDescs = new List<string>();
+
+                        if (p.TryGetProperty("regularOpeningHours", out var hoursElem))
+                        {
+                            if (hoursElem.TryGetProperty("periods", out var periodsElem) && periodsElem.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var period in periodsElem.EnumerateArray())
+                                {
+                                    if (period.TryGetProperty("open", out var openElem) &&
+                                        openElem.TryGetProperty("hour", out var oH) && oH.TryGetInt32(out var hO) &&
+                                        openElem.TryGetProperty("minute", out var oM) && oM.TryGetInt32(out var mO))
+                                    {
+                                        openTime = $"{hO:D2}:{mO:D2}";
+                                    }
+                                    if (period.TryGetProperty("close", out var closeElem) &&
+                                        closeElem.TryGetProperty("hour", out var cH) && cH.TryGetInt32(out var hC) &&
+                                        closeElem.TryGetProperty("minute", out var cM) && cM.TryGetInt32(out var mC))
+                                    {
+                                        closeTime = $"{hC:D2}:{mC:D2}";
+                                    }
+                                    if (openTime != null) break;
+                                }
+                            }
+
+                            if (hoursElem.TryGetProperty("weekdayDescriptions", out var wdElem) && wdElem.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var wd in wdElem.EnumerateArray())
+                                {
+                                    if (wd.GetString() is { Length: > 0 } desc) weekdayDescs.Add(desc);
+                                }
+                            }
+                        }
+
+                        queryPlaces.Add(new DiscoveredPlaceDto(
+                            Id: $"google_{id}",
+                            Name: name,
+                            Category: category,
+                            Location: address ?? $"{name}, {anchor.DestinationName}",
+                            Latitude: lat,
+                            Longitude: lng,
+                            Rating: rating,
+                            UserRatingCount: userRatingCount,
+                            Description: description,
+                            ImageUrl: imageUrl,
+                            ImageSource: imageSource,
+                            EstimatedVisitDurationMinutes: 90,
+                            OpeningTime: openTime,
+                            ClosingTime: closeTime,
+                            Address: address,
+                            Source: "GooglePlaces",
+                            IsNearbyOrDayTrip: isNearby,
+                            DistanceKm: distKm,
+                            PrimaryType: primaryType,
+                            Types: typesList,
+                            GoogleMapsUri: mapsUri,
+                            WebsiteUri: websiteUri,
+                            PriceLevel: priceLevel,
+                            PhotoUrls: photoUrls.Count > 0 ? photoUrls : null,
+                            WeekdayDescriptions: weekdayDescs.Count > 0 ? weekdayDescs : null
+                        ));
                     }
                 }
-            };
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
-            request.Headers.Add("X-Goog-Api-Key", apiKey);
-            request.Headers.Add("X-Goog-FieldMask", "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.primaryType");
-            request.Content = new StringContent(JsonSerializer.Serialize(requestPayload), Encoding.UTF8, "application/json");
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return results;
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            using var doc = JsonDocument.Parse(json);
-
-            if (doc.RootElement.TryGetProperty("places", out var placesArray) && placesArray.ValueKind == JsonValueKind.Array)
+                return queryPlaces;
+            }
+            catch (Exception ex)
             {
-                foreach (var p in placesArray.EnumerateArray())
+                _logger.LogWarning(ex, "Google Places sub-query failed for {Category} ({QueryPrefix}) in {Destination}", spec.Category, spec.QueryPrefix, anchor.DestinationName);
+                return new List<DiscoveredPlaceDto>();
+            }
+            finally
+            {
+                semaphore.Release();
+            }
+        });
+
+        var allCategoryResults = await Task.WhenAll(searchTasks);
+        foreach (var list in allCategoryResults)
+        {
+            foreach (var place in list)
+            {
+                if (!distinctPlaces.TryGetValue(place.Id, out var existing))
                 {
-                    var name = p.TryGetProperty("displayName", out var dn) && dn.TryGetProperty("text", out var t) ? t.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(name)) continue;
-
-                    var id = p.TryGetProperty("id", out var idElem) ? idElem.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString();
-                    var address = p.TryGetProperty("formattedAddress", out var addr) ? addr.GetString() : null;
-                    double? rating = p.TryGetProperty("rating", out var rat) && rat.TryGetDouble(out var rVal) ? rVal : null;
-                    var primaryType = p.TryGetProperty("primaryType", out var pt) ? pt.GetString() : "tourist_attraction";
-
-                    double? lat = null;
-                    double? lng = null;
-                    if (p.TryGetProperty("location", out var loc))
+                    distinctPlaces[place.Id] = place;
+                }
+                else
+                {
+                    // Merge:
+                    // 1. If existing is generic "Attractions" and new one is specific, update category
+                    var cat = existing.Category;
+                    if (existing.Category.Equals("Attractions", StringComparison.OrdinalIgnoreCase) &&
+                        !place.Category.Equals("Attractions", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (loc.TryGetProperty("latitude", out var latElem) && latElem.TryGetDouble(out var latVal)) lat = latVal;
-                        if (loc.TryGetProperty("longitude", out var lngElem) && lngElem.TryGetDouble(out var lngVal)) lng = lngVal;
+                        cat = place.Category;
                     }
 
-                    if (!lat.HasValue || !lng.HasValue) continue;
+                    var desc = !string.IsNullOrWhiteSpace(existing.Description) && existing.Description.Length > 20
+                        ? existing.Description
+                        : (!string.IsNullOrWhiteSpace(place.Description) ? place.Description : existing.Description);
 
-                    var category = WikipediaDiscoveryProvider.InferCategory(name, primaryType);
+                    var photos = (existing.PhotoUrls != null && existing.PhotoUrls.Count > 0)
+                        ? existing.PhotoUrls
+                        : place.PhotoUrls;
 
-                    results.Add(new DiscoveredPlaceDto(
-                        Id: $"google_{id}",
-                        Name: name,
-                        Category: category,
-                        Location: address ?? $"{name}, {anchor.DestinationName}",
-                        Latitude: lat,
-                        Longitude: lng,
-                        Rating: rating, // genuine Google rating
-                        EstimatedVisitDurationMinutes: 90,
-                        Address: address,
-                        Source: "GooglePlaces"
-                    ));
+                    var imgUrl = !string.IsNullOrWhiteSpace(existing.ImageUrl) ? existing.ImageUrl : place.ImageUrl;
+                    var imgSrc = !string.IsNullOrWhiteSpace(existing.ImageUrl) ? existing.ImageSource : place.ImageSource;
+
+                    distinctPlaces[place.Id] = existing with
+                    {
+                        Category = cat,
+                        Description = desc,
+                        PhotoUrls = photos,
+                        ImageUrl = imgUrl,
+                        ImageSource = imgSrc,
+                        Rating = existing.Rating ?? place.Rating,
+                        UserRatingCount = Math.Max(existing.UserRatingCount ?? 0, place.UserRatingCount ?? 0),
+                        GoogleMapsUri = existing.GoogleMapsUri ?? place.GoogleMapsUri,
+                        WebsiteUri = existing.WebsiteUri ?? place.WebsiteUri,
+                        PriceLevel = existing.PriceLevel ?? place.PriceLevel,
+                        WeekdayDescriptions = existing.WeekdayDescriptions ?? place.WeekdayDescriptions
+                    };
                 }
             }
         }
-        catch (Exception ex)
+
+        return distinctPlaces.Values.ToList();
+    }
+
+    public static string MapGoogleCategory(string defaultCategory, string? primaryType, List<string> types, string name)
+    {
+        var allTypes = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(primaryType)) allTypes.Add(primaryType);
+
+        var nameLower = name.ToLowerInvariant();
+
+        // 1. Beaches
+        if (allTypes.Any(t => t.Contains("beach")) || nameLower.Contains("beach")) return "Beaches";
+
+        // 2. Nightlife (Check before Food! So pubs, bars, breweries, clubs don't become Food)
+        if (allTypes.Any(t => t.Contains("night_club") || t.Contains("casino") || t.Contains("bar") || t.Contains("pub") || t.Contains("brewery") || t.Contains("lounge") || t.Contains("cocktail"))
+            || nameLower.Contains("brewery") || nameLower.Contains("microbrewery") || nameLower.Contains("pub") || nameLower.Contains("taproom") || nameLower.Contains("cocktail bar") || nameLower.Contains("nightclub") || nameLower.Contains("discotheque"))
         {
-            _logger.LogWarning(ex, "Google Places discovery failed for {Destination}", anchor.DestinationName);
+            return "Nightlife";
         }
 
-        return results;
+        // 3. Religious
+        if (allTypes.Any(t => t.Contains("temple") || t.Contains("church") || t.Contains("mosque") || t.Contains("synagogue") || t.Contains("place_of_worship") || t.Contains("shrine") || t.Contains("ashram"))
+            || nameLower.Contains("temple") || nameLower.Contains("mandir") || nameLower.Contains("masjid") || nameLower.Contains("church") || nameLower.Contains("cathedral") || nameLower.Contains("basilica") || nameLower.Contains("dargah") || nameLower.Contains("gurudwara") || nameLower.Contains("monastery"))
+        {
+            return "Religious";
+        }
+
+        // 4. Culture / Heritage
+        if (allTypes.Any(t => t.Contains("museum") || t.Contains("art_gallery") || t.Contains("historical") || t.Contains("monument") || t.Contains("cultural_center") || t.Contains("palace") || t.Contains("fort") || t.Contains("castle") || t.Contains("heritage"))
+            || nameLower.Contains("palace") || nameLower.Contains("fort") || nameLower.Contains("museum") || nameLower.Contains("mahal") || nameLower.Contains("memorial") || nameLower.Contains("heritage") || nameLower.Contains("planetarium") || nameLower.Contains("monument"))
+        {
+            return "Culture";
+        }
+
+        // 5. Nature
+        if (allTypes.Any(t => t.Contains("park") || t.Contains("garden") || t.Contains("nature") || t.Contains("hiking") || t.Contains("campground") || t.Contains("zoo") || t.Contains("aquarium") || t.Contains("waterfall") || t.Contains("lake") || t.Contains("wildlife") || t.Contains("mountain") || t.Contains("scenic") || t.Contains("forest"))
+            || nameLower.Contains("park") || nameLower.Contains("garden") || nameLower.Contains("lake") || nameLower.Contains("kalyani") || nameLower.Contains("falls") || nameLower.Contains("waterfall") || nameLower.Contains("hill") || nameLower.Contains("hills") || nameLower.Contains("betta") || nameLower.Contains("giri") || nameLower.Contains("sanctuary") || nameLower.Contains("valley") || nameLower.Contains("view point") || nameLower.Contains("viewpoint") || nameLower.Contains("forest") || nameLower.Contains("reserve") || nameLower.Contains("peak") || nameLower.Contains("botanical"))
+        {
+            return "Nature";
+        }
+
+        // 6. Food & Dining
+        if (allTypes.Any(t => t.Contains("restaurant") || t.Contains("cafe") || t.Contains("bakery") || t.Contains("food") || t.Contains("meal") || t.Contains("bistro") || t.Contains("diner") || t.Contains("coffee"))
+            || nameLower.Contains("restaurant") || nameLower.Contains("cafe") || nameLower.Contains("kitchen") || nameLower.Contains("bistro") || nameLower.Contains("bakery") || nameLower.Contains("mess") || nameLower.Contains("dhab") || nameLower.Contains("tiffin"))
+        {
+            return "Food";
+        }
+
+        // 7. Shopping
+        if (allTypes.Any(t => t.Contains("shopping") || t.Contains("market") || t.Contains("bazaar") || t.Contains("department_store") || t.Contains("store") || t.Contains("mall") || t.Contains("clothing_store") || t.Contains("supermarket"))
+            || nameLower.Contains("market") || nameLower.Contains("bazaar") || nameLower.Contains("mall") || nameLower.Contains("plaza") || nameLower.Contains("arcade") || nameLower.Contains("souk"))
+        {
+            return "Shopping";
+        }
+
+        // 8. Activities & Adventure
+        if (allTypes.Any(t => t.Contains("amusement_park") || t.Contains("water_park") || t.Contains("bowling") || t.Contains("stadium") || t.Contains("sports_complex"))
+            || nameLower.Contains("trek") || nameLower.Contains("adventure") || nameLower.Contains("resort activities") || nameLower.Contains("safari") || nameLower.Contains("amusement") || nameLower.Contains("water world") || nameLower.Contains("wonderla"))
+        {
+            return "Activities";
+        }
+
+        // 9. If a specific default category was provided by the sub-query (and it is not generic Attractions), use it!
+        if (!string.IsNullOrWhiteSpace(defaultCategory) && !defaultCategory.Equals("Attractions", StringComparison.OrdinalIgnoreCase))
+        {
+            return defaultCategory;
+        }
+
+        return "Attractions";
     }
 }
